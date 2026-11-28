@@ -59,7 +59,8 @@ services:
   web:
     build: web
     ports:
-      - "8080:80"
+      # This machine only: the app has no login.
+      - "127.0.0.1:8080:80"
     depends_on:
       - api
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { ref } from 'vue'
 import { type Campaign, createCampaign, deriveAudience, listCampaigns } from './api'
 
 const campaigns = ref<Campaign[]>([])
@@ -7,7 +7,10 @@ const brief = ref('')
 const busy = ref(false)
 const error = ref('')
 
-onMounted(async () => {
+// pageshow, not onMounted: it also fires when Back restores this page from the browser's
+// memory, where the list would be old and the button still disabled.
+addEventListener('pageshow', async () => {
+  busy.value = false
   try {
     campaigns.value = await listCampaigns()
   } catch (e) {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import {
   type Campaign,
   type Content,
@@ -63,8 +63,8 @@ async function generate() {
   }
 }
 
-onMounted(() => run())
-onUnmounted(() => events?.close())
+// pageshow, not onMounted: it also fires when Back restores this page from the browser's memory.
+addEventListener('pageshow', () => run())
 </script>
 
 <template>

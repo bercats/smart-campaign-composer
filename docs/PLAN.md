@@ -60,7 +60,7 @@ Due on the night of Fri 4 Dec 2026 (case shared 27 Nov, 7 days). That is the off
    - `DECISIONS.md` is amended if a decision was made or changed. Evidence the item produced is filled in, and it is concrete: test file paths, red and green commit hashes, numbers from runs.
    - `docs/API.md` is updated if a request, response or event shape changed.
    - Anything postponed is added to "Deferred and out of scope".
-   - The session is exported to `ai-sessions/NN-title.md`, with keys and personal data removed.
+   - The session is exported to `ai-sessions/NN-title.md` with `python3 ai-sessions/render.py`, which removes keys and personal data. Read the page before committing it.
    - The work is committed and merged to `main`, so the next session's worktree has it.
 
 ## TDD protocol

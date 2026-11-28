@@ -63,10 +63,15 @@ def clean(text):
     return REMINDER.sub("", text or "").strip()
 
 
+def cut(text, n):
+    """The first n characters, without a word that the cut would split: half an address, key or path gets past scrub."""
+    return text if len(text) <= n else re.sub(r"[\w.%+@-]+\Z", "", text[:n])
+
+
 def shorten(text, max_lines=MAX_LINES, max_chars=MAX_CHARS):
     text = text.rstrip()
     lines = text.splitlines()
-    out = "\n".join(lines[:max_lines])[:max_chars]
+    out = cut("\n".join(lines[:max_lines]), max_chars)
     if len(out) < len(text):
         out += f"\n… (cut; {len(lines)} lines in total)"
     return out
@@ -161,11 +166,14 @@ def render_tool(name, inp, result):
         out.append(f"**Session proposed**: {inp.get('title', '')}")
         brief = "\n\n".join(x for x in (inp.get("background"), inp.get("prompt")) if x)
         out.append(details("Background and brief", fence(brief)))
+    elif name == "Agent":  # the whole prompt: it is the record of what a subagent was told
+        out.append(f"**Agent** ({inp.get('subagent_type', 'general-purpose')}): {inp.get('description', '')}")
+        out.append(details("Prompt", fence(inp.get("prompt", ""))))
     elif name in ("ToolSearch", "Skill"):
         out.append(f"**{name}** `{inp.get('query') or inp.get('skill')}`")
     else:
         args = json.dumps(inp, ensure_ascii=False)
-        out.append(f"**{label}**" + (f" `{args[:200]}`" if inp else ""))
+        out.append(f"**{label}**" + (f" `{cut(args, 200)}`" if inp else ""))
     # Outside connectors return account data, so only built-in and app tools show a result.
     connector = name.startswith("mcp__") and not name.startswith("mcp__ccd_")
     if text and name not in NO_OUTPUT and not connector:
@@ -206,7 +214,8 @@ def when(ts, fmt="%d %b %H:%M UTC"):
 
 
 def render(entries, title, summary="", note=""):
-    entries = [e for e in entries if not e.get("isSidechain")]
+    # A compacted session stores a machine-written summary of its earlier part as a user message.
+    entries = [e for e in entries if not e.get("isSidechain") and not e.get("isCompactSummary")]
     results, models, prs, stamps = {}, set(), [], []
     for e in entries:
         msg = e.get("message") if isinstance(e.get("message"), dict) else {}
@@ -293,6 +302,11 @@ def selftest():
     assert render_tool("mcp__ccd_turn__update_plan", {"advance": True}, None) == ""
     plan = render_tool("mcp__ccd_turn__update_plan", {"items": [{"content": "A", "status": "completed"}]}, None)
     assert plan == "**Plan**\n\n- [x] A", plan
+    assert "ada" not in shorten("x" * (MAX_CHARS - 5) + " ada@b.co"), "an address is not cut in the middle"
+    assert "ghp_" not in shorten("x" * (MAX_CHARS - 9) + " ghp_" + "a1" * 18), "a token is not cut in the middle"
+    assert "p" * 300 in render_tool("Agent", {"prompt": "p" * 300}, None), "a subagent prompt is shown whole"
+    summary = {"type": "user", "isCompactSummary": True, "timestamp": "2026-01-01T00:00:00Z", "message": {"content": "earlier"}}
+    assert "earlier" not in render([summary], "t")[0], "a context summary is not a prompt"
     print("selftest ok")
 
 

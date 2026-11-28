@@ -9,7 +9,7 @@ How this file was made: the app's session export is a raw transcript, and a scri
 - Long tool results and long edits are cut, and each cut is marked. The full changes are in the commits.
 - Home directory paths, email addresses and keys are replaced.
 
-The export was taken before this file was generated, committed, merged to `main` and pushed, so those last steps are not in it.
+The export was taken before this file was generated, committed, merged to `main` and pushed, so those last steps are not in it. Two more prompts came after that and are not in it either. They ended with fixes to [render.py](render.py), which replaced the one-off script that made this page.
 
 ---
 

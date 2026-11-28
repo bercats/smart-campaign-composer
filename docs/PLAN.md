@@ -1,0 +1,584 @@
+# Plan
+
+Work order for the Smart Campaign Composer case.
+
+- Requirements: [CASE.md](CASE.md)
+- Reasons for each decision: [../DECISIONS.md](../DECISIONS.md)
+- Rules that hold across all items: [../CLAUDE.md](../CLAUDE.md)
+
+Due about 4 Dec 2026 (case shared 27 Nov, 7 days). Confirm the exact hour from the case email.
+
+## How to use this file
+
+- One work item per session. Start a new session and name the item.
+- Items are listed in the default order. "Tracks and gates" says which ones can move.
+- Update the Status column when an item starts and when it ends.
+- Items above the cut line are the core. Below it, item 17 is optional and item 18 is mandatory.
+
+## Overview
+
+| # | Item | TDD | Size | Status |
+|---|---|---|---|---|
+| 1 | Walking skeleton | no | L | todo |
+| 2 | Schema, migrations, seed | no | M | todo |
+| 3 | API contract and design brief | no | M | todo |
+| 4 | Verification rails: spec-test lock, hook, CI | no | S | todo |
+| 5 | Segment rule and audience | yes | M | todo |
+| 6 | LLM layer and validation loop | yes | L | todo |
+| 7 | Content: validator, generation, editing | yes | L | todo |
+| 8 | Evals and model defaults | no | M | todo |
+| 9 | Approval and materialization | yes | M | todo |
+| 10 | Mock provider | no | M | todo |
+| 11 | Worker | yes | L | todo |
+| 12 | Dashboard stream, metrics, health | no | S | todo |
+| 13 | Design handoff review | no | S | todo |
+| 14 | Frontend: foundation, brief, audience | no | M | todo |
+| 15 | Frontend: content screen and email layout | no | L | todo |
+| 16 | Frontend: approval, dashboard, states | no | M | todo |
+| | **Cut line: core complete** | | | |
+| 17 | Scheduled sending (optional) | no | S | todo |
+| 18 | Submission (mandatory) | no | M | todo |
+
+## Tracks and gates
+
+- **Backend track:** items 4 to 12. Items 10 and 11 depend only on item 2 and can be pulled ahead if the LLM items stall.
+- **Design track:** item 3, then the Claude Design session, then item 13, then items 14 to 16.
+- **Item 3 has no code dependency.** It can run in parallel with items 1 and 2 so the Design session starts sooner.
+- **A frontend item needs two things:** item 13 passed, and the endpoints it calls serving the shapes in `docs/API.md`. The logic behind them does not have to be final, because the demo fake (item 6) can produce every state.
+- **Until item 14,** every backend item keeps the skeleton's bare page able to complete the flow.
+- **Fallback:** if item 13 has not passed by the evening of Wed 2 Dec, ship the bare page with minimal hand styling and say so in the README.
+
+## Session protocol
+
+1. **Start.** The agent reads `CLAUDE.md`, the work item, and the `DECISIONS.md` entries the item touches.
+2. **Before code.** The agent restates the item's scope and asks about anything unclear.
+3. **During.** Items marked TDD follow the protocol below.
+4. **End.** All of these hold:
+   - `make test` is green.
+   - The Status column is updated.
+   - `DECISIONS.md` is amended if a decision was made or changed.
+   - `docs/API.md` is updated if a request, response or event shape changed.
+   - Anything postponed is added to "Deferred and out of scope".
+   - The session is exported to `ai-sessions/NN-title.md`, with keys and personal data removed.
+   - The work is committed and merged to `main`, so the next session's worktree has it.
+
+## TDD protocol
+
+Applies to six parts: segment validator and compiler, LLM validation loop, content validator, idempotent approval, retry policy, duplicate prevention.
+
+1. **Types and stubs.** Exported types and function signatures, with doc comments that state the contract. Stub bodies return zero values and `ErrNotImplemented`, so each test fails on its own assertion. You review them; they are the spec.
+2. **Spec tests.** A subagent writes `*_spec_test.go`. It receives only the doc comments, the item's "Spec tests" list and the relevant lines of the case. It has seen no implementation.
+3. **Red.** You review the tests for coverage and correctness, run them, and see each one fail on an assertion. A compile error or a panic does not count.
+4. **Lock.** `make spec-lock`, then commit the tests and the lock alone, for example `test(segment): spec tests (red)`.
+5. **Green.** Implement without touching locked tests. If a locked test looks wrong, the agent stops and explains. You decide. A fix is its own commit with the reason in the message, followed by a new lock.
+6. **Verify.** `make test`, which runs `verify-spec` first. Commit, for example `feat(segment): compiler (green)`.
+
+Ordinary tests, in `*_test.go` files without `_spec`, can be added or changed at any time.
+
+## Work items
+
+### 1. Walking skeleton
+
+**Goal.** Every component exists and talks to the next under `docker compose up`, with fake logic everywhere. The point is to find integration problems (Compose ordering, nginx buffering, the build pipeline) on day one.
+
+**Build.**
+
+- Go module with four binaries: `cmd/api`, `cmd/worker`, `cmd/mockprovider`, `cmd/setup`.
+- Compose services: `db` with a healthcheck, `setup` (runs once and exits), `api`, `worker`, `mockprovider`, `web`. `api` and `worker` wait for `db` to be healthy and `setup` to complete.
+- One multi-stage Dockerfile for all Go binaries, and one for `web` (Node build, nginx runtime).
+- nginx serves the SPA with history fallback and proxies `/api/` to `api`, with buffering off for streams.
+- Database: goose wired into `setup`, one minimal migration with only the columns the skeleton uses, about 20 seeded users.
+- API on the standard library router:
+  - create a campaign
+  - derive the audience (hardcoded rule, counts all users)
+  - generate content (hardcoded text, streamed in chunks with a delay)
+  - approve (insert message rows)
+  - get a campaign, list campaigns
+  - campaign events (a snapshot each second)
+  - health
+- Worker: select pending rows, POST to the mock provider, mark sent. No lock safety, limiter or retries yet.
+- Mock provider: accepts `/sms` and `/email` and returns 200.
+- Web: Vue 3 + Vite + TypeScript scaffold with two routes, `/` and `/campaigns/:id`. One unstyled page renders the step given by the campaign's status. Content is read with `fetch` and a stream reader, events with `EventSource`.
+- `Makefile` (`up`, `down`, `reset`, `logs`, `test`), `.env.example`, and a README stub with the one command.
+- One Go test and one Vitest test, both run in containers by `make test`.
+
+**Done when.**
+
+- On a fresh clone with no `.env`, `docker compose up --build` brings everything up and `http://localhost:8080` loads.
+- Submitting a brief shows a count. Content arrives chunk by chunk, not in one lump. Approving drives every message to sent on the live counters.
+- Refreshing the page at any step restores that step.
+- `make test` passes on a host that has only Docker and make.
+- `/health` answers on api, worker and mock provider.
+
+**Not in this item.** Validation, real Claude calls, consent, retries, rate limiting, styling.
+
+### 2. Schema, migrations, seed
+
+**Goal.** The final data model, with the invariants enforced by constraints wherever the database can do it.
+
+**Build.**
+
+- `users`: `first_name` NOT NULL, `email` and `phone` UNIQUE, `city`, `sms_consent`, `email_consent`.
+- `events`: user, type (CHECK against the known types), `occurred_at`. Index on (user, type, occurred_at).
+- `campaigns`: `brief`, `status` (CHECK), `rule` jsonb, `content` jsonb (one variant: `sms`, `email_subject`, `email_body`), `content_version`, timestamps.
+- `messages`: campaign, user, `channel` (CHECK), `status` (CHECK), `attempts`, `next_attempt_at`, `locked_at`, `last_error`, `sent_at`.
+  - UNIQUE (campaign, user, channel).
+  - Partial index on (channel, next_attempt_at) for rows waiting to be claimed.
+  - Index on (campaign, channel, status) for the dashboard.
+- Campaign statuses: `draft`, `audience_ready`, `content_ready`, `sending`, `completed`, `cancelled`.
+- Message statuses: `pending`, `sending`, `retry`, `sent`, `failed`, `skipped`.
+- Seed: about 5,000 users with events dated relative to `now()`, deterministic.
+  - The case's example brief matches a few hundred users with mixed consent.
+  - Some users lack consent on one or both channels.
+  - Some users have the longest realistic first names.
+  - Prefer a SQL seed (`generate_series`, `setseed`). Use Go only if the cohorts get awkward.
+- `setup`: migrate, then seed only if `users` is empty.
+- Integration test harness: build tag `integration`, `TEST_DATABASE_URL`, and a helper that truncates the tables and loads a small fixture. `make test` starts a throwaway Postgres. Without a database these tests fail; they do not skip.
+
+**Tests (ordinary).**
+
+- The database rejects a second (campaign, user, channel) row, an unknown status, and a duplicate email or phone.
+- Running `setup` twice changes nothing.
+- The example-brief cohort is not empty.
+
+**Done when.** `make reset && make up` yields a seeded database, and `make test` runs unit and integration tests.
+
+**Note.** Nothing is deployed, so until submission migrations are edited in place and the database is recreated with `make reset`.
+
+### 3. API contract and design brief
+
+**Goal.** Give Claude Design what it needs to design against the real data and states, and fix the shapes on which frontend and backend meet.
+
+Docs only. If this item finishes before item 1, the skeleton follows the contract. If not, this item lists the differences, and the items that own each endpoint apply them.
+
+**Build: `docs/API.md`.**
+
+- Conventions: base path, JSON, time format, error envelope, status codes.
+- The campaign resource and a state table: status, meaning, UI step, allowed actions.
+- Every endpoint with request and response examples: create, list, get, derive audience, generate content, save edited content, approve, cancel, events, email preview, health.
+- Content-stream events and their order: attempt started, thinking, field delta, invalid (with the problems, retrying), validated (final content, lengths, version), failed.
+- Dashboard snapshot: per-channel counts by status, send rate, failures by reason, completion.
+- Shapes for:
+  - a rule: conditions, `unmapped`, readable description, counts per channel, sample users
+  - a validation problem: field, code, message, limit, actual
+  - a 409: the current state
+
+**Build: `docs/DESIGN_BRIEF.md`.**
+
+- The product in a few sentences, the marketer, the five steps.
+- Screens: campaign list and new brief, audience, content, approval, dashboard.
+- For each screen: the data shown (by API field name), the actions, and every state.
+- States that must have a frame:
+  - streaming
+  - thinking, before the first token
+  - validation error with a retry indicator (attempt 2 of 3)
+  - failure after three attempts
+  - zero audience
+  - `unmapped` warning
+  - 409 conflict on approve or save
+  - dashboard with retries, failures by reason, and skipped (no consent)
+  - completed
+  - loading, empty list, not found
+  - mock LLM banner
+- Real sample data: the case's Turkish brief, a sample SMS and email in Turkish with `{{first_name}}`, realistic counts.
+- Email layout requirements: table layout, inline CSS, a single column fluid up to 600px (`width:100%; max-width:600px`), system fonts, no script, no required images, placeholders for subject and body paragraphs.
+- Constraints: Vue 3 single-page app, English UI, desktop first and usable at tablet width, visible focus and sufficient contrast, nothing that needs data the API lacks.
+- What we want back: one frame per screen and state, the design tokens listed, self-contained assets, and the email layout as a standalone HTML file.
+
+**Done when.**
+
+- You can paste the brief into Claude Design without adding explanations.
+- Every state in the flow diagram appears in both documents.
+- The contract and the skeleton's routes agree, or the differences are listed.
+
+**After this item.** You run the Claude Design session. Its share link goes into `ai-sessions/`. The handoff goes into `design/` as delivered.
+
+### 4. Verification rails: spec-test lock, hook, CI
+
+**Goal.** Make the red-first protocol enforceable before the first TDD item, and run the tests on every push.
+
+**Build.**
+
+- `spec-tests.lock`: the SHA-256 of every locked `*_spec_test.go`.
+- `make spec-lock` adds or refreshes entries. You run it at the red commit.
+- `make verify-spec` fails if a locked file differs from its checksum. `make test` runs it first.
+- A Claude Code hook (PreToolUse on Edit and Write) that refuses to modify the lock file or any spec test listed in it. Its message tells the agent to stop and ask. Spec tests not yet in the lock stay editable.
+- CI on the repository host that runs `make test` on push and on pull requests.
+
+**Done when.**
+
+- An Edit to a locked spec test is refused in a normal session.
+- A locked spec test changed through the shell makes `make test` fail.
+- A new, unlocked spec test can still be written.
+- CI is green.
+
+**Notes.**
+
+- Write the hook with the `update-config` skill and check its format against the current Claude Code docs.
+- Do not assume `jq` is installed.
+- The guard is tamper-evident, not tamper-proof: a rewritten lock file shows in the diff.
+
+### 5. Segment rule and audience (TDD)
+
+**Goal.** Turn a rule into a safe audience query, and show the marketer what the rule means.
+
+**Build.**
+
+- `internal/segment`, with no I/O:
+  - Rule types: a flat AND list of conditions, plus `unmapped` for parts of the brief that could not be expressed.
+  - Field catalog, one table: field, column, value type, allowed operators, allowed values or range. Start with `city` (`eq`, `in`) and the events `add_to_cart` and `purchase` (did or did not, `within_days`). Add a field only when a brief needs it.
+  - `Validate` returns every problem as a typed error, worded so it can be sent back to Claude.
+  - `Compile` returns SQL text and arguments. Identifiers come from the catalog, values are placeholders, and event conditions become `EXISTS` or `NOT EXISTS`.
+  - `Describe` returns readable text for the UI.
+  - `Schema` returns the JSON Schema for Claude, generated from the catalog.
+- Enum values such as cities are checked against the values present in the database.
+- Audience query: the count per channel after consent, and five sample users. It runs in a read-only transaction with a statement timeout.
+- `POST /campaigns/{id}/audience` stores the validated rule and moves the campaign from `draft` to `audience_ready`. It can be called again in either status, optionally with an edited brief. Until item 6 it uses a canned rule.
+
+**Spec tests.**
+
+- Unit:
+  - Valid rules compile.
+  - Each rejection returns the right typed error: unknown field, operator not allowed for the field, wrong value type, value outside the allowed set, days out of range, empty condition list, too many conditions.
+  - No value from the rule appears in the SQL text.
+  - The placeholder count equals the argument count.
+  - Hostile strings such as `'; DROP TABLE users; --` stay in the arguments.
+- Integration, on a fixture with known users:
+  - Each condition type returns exactly the expected ids, including negation and the day boundary.
+  - A user with several matching events appears once.
+  - The consent filter is applied per channel.
+- Fuzz: for any input, the rule is either refused by `Validate` or compiled to SQL of the expected shape.
+
+**Done when.** The example rule returns the seeded cohort's count, and the spec tests are green and unchanged since the red commit.
+
+### 6. LLM layer and validation loop (TDD)
+
+**Goal.** Claude's output becomes trusted input or a clear error, with or without an API key.
+
+**Spike first** (about 30 minutes, needs a key, use the `claude-api` skill). Confirm in the Go SDK:
+
+- the `output_config.format` binding
+- that JSON arrives as text deltas when streaming
+- the order in which fields arrive
+
+Record the findings in `DECISIONS.md` entry 2.
+
+**Build.**
+
+- `internal/llm`:
+  - `Client` interface with two methods: generate a rule, stream content.
+  - Claude adapter on the official Go SDK, with structured outputs and typed errors for transport failure, refusal and truncation.
+  - Model and effort per call from env: `ANTHROPIC_MODEL_RULE`, `ANTHROPIC_MODEL_CONTENT`, `ANTHROPIC_EFFORT_RULE`, `ANTHROPIC_EFFORT_CONTENT`. Provisional default until item 8: `claude-sonnet-5-5` for both calls.
+  - Demo fake for no-key mode: plausible canned output with delays. A marker in the brief selects a scenario: invalid then valid, three failures, zero audience, unmapped warning.
+  - Scripted fake for tests: returns exactly what the test queues.
+- Validation loop: call, parse, validate, retry with the validator's messages as feedback. After three attempts it returns a typed failure that lists the reasons. Transport retries stay in the SDK and do not consume attempts.
+- The rule prompt is built from the segment catalog. The brief is passed as delimited data.
+- No recipient data is sent. The `Client` methods take only the brief, the catalog and feedback, which is what enforces it.
+- Mode: `LLM_PROVIDER=auto|claude|fake`, where `auto` means the fake when no key is set. `/health` reports the mode. A key that is set but rejected is an error, never a silent fallback.
+- Rule generation is wired into the audience endpoint.
+- Adapter wire tests (ordinary; they need one recording run with a key): replay recorded API responses through the real adapter with `httptest`. Cases: normal, refusal, truncated, 429 then success.
+
+**Spec tests, on the scripted fake.**
+
+- Valid on the first attempt.
+- Invalid then valid, and the second call's feedback contains the validator's message.
+- Three invalid attempts return a failure that lists each reason.
+- A refusal is not retried.
+- Truncated output is retried.
+- A transport error surfaces without consuming an attempt.
+- Cancelling the context stops the loop.
+
+**Done when.**
+
+- With a key, the example brief yields the expected rule.
+- Without a key, the flow completes and each scenario marker produces its state.
+- The spec tests are green.
+
+### 7. Content: validator, generation, editing (TDD)
+
+**Goal.** Streamed copy that fits the channel limits for every recipient.
+
+**Build.**
+
+- `internal/content`, with no I/O:
+  - Content: `sms`, `email_subject`, `email_body` (plain text, paragraphs separated by blank lines).
+  - `Validate(content, longestFirstName)` returns every problem. Rules: lengths in Unicode code points after substitution (SMS 160, subject 80); only whitelisted variables, starting with `{{first_name}}`; no malformed braces; no empty field.
+  - `Render(text, user)`: a plain replacer over the whitelist. Never a Go template.
+  - Email layout: a placeholder `html/template` file with the text passed as data. Item 15 replaces it with the layout from the handoff.
+- Incremental field extractor: turns the streamed JSON text into per-field deltas.
+- `POST /campaigns/{id}/content`, with an optional note for a regeneration. It streams the events defined in `docs/API.md`, stores the validated content, and moves the campaign from `audience_ready` to `content_ready`. It can be called again in `content_ready`.
+- `PUT /campaigns/{id}/content` saves a manual edit, returns the validation result and increments `content_version`.
+- Email preview endpoint: the layout rendered with a sample user.
+- The longest first name comes from the campaign's audience.
+
+**Spec tests.**
+
+- Boundaries at 160 and 161, and at 80 and 81, with and without variables.
+- Turkish letters and emoji count as one each.
+- Unknown variable; malformed braces; a variable in the subject; an empty field.
+- All problems are reported together.
+- `Render` replaces only whitelisted variables and leaves everything else as it is, including `{{.Foo}}` and `<script>`.
+
+**Done when.**
+
+- Generation streams field by field.
+- An over-length draft causes a visible retry and ends valid or as a clear error.
+- Saving 161 characters is rejected by the server.
+- The spec tests are green.
+
+### 8. Evals and model defaults
+
+**Goal.** Choose the default model for each call on evidence, and show that the prompts work on more than one brief.
+
+Needs an API key. Never part of `make test`. Use the eval guide in the `claude-api` skill.
+
+**Build.**
+
+- About 12 golden briefs with expected rules:
+  - Turkish and English
+  - negation
+  - relative dates
+  - several cities
+  - an unsupported request, which expects `unmapped`
+  - an instruction injected into the brief
+  - a garbage brief
+- `make eval` runs every brief against Haiku 5.5, Sonnet 5.5 and Opus 5.5, three repeats each, for both calls.
+- Measures:
+  - **Rule accuracy:** the normalized rule equals the expected one; `unmapped` is raised when expected; first-attempt valid rate.
+  - **Content accuracy:** first-attempt valid rate; the language matches the brief; the offer is present; no invented link or number.
+  - **Latency:** time to first token and total, median and p95.
+  - **Cost per campaign:** tokens times list price.
+- Tone is read side by side by you. There is no LLM judge.
+- If effort matters for the winner, compare two effort levels for it.
+
+**Output.**
+
+- A results table in `docs/evals.md` with the date and the model ids.
+- The chosen defaults in the config and in `.env.example`.
+- The reasoning in `DECISIONS.md` entry 7.
+
+**Done when.** The table exists, the defaults are set from it, and any prompt change it caused is noted with before and after numbers.
+
+### 9. Approval and materialization (TDD)
+
+**Goal.** Approving once or twenty times produces exactly one set of messages, for exactly the content that was approved.
+
+**Build.**
+
+- `POST /campaigns/{id}/approve` carries `content_version`.
+- One transaction:
+  1. A conditional UPDATE from `content_ready` to `sending`, with the version check.
+  2. `INSERT … SELECT` from the compiled rule for both channels, as `pending` or `skipped` by consent, with `ON CONFLICT DO NOTHING`.
+- The first call and any repeat return the same 200 body.
+- A stale version or a wrong state returns 409 with the current state.
+- Rule and content are immutable from `sending` onward.
+- `POST /campaigns/{id}/cancel` moves `draft`, `audience_ready` or `content_ready` to `cancelled` with the same conditional UPDATE. It is refused from `sending` onward.
+
+**Spec tests, integration through HTTP.**
+
+- Twenty concurrent approvals: one transition, a row count equal to audience times channels, identical responses.
+- Concurrent approve and cancel: exactly one wins, and the other gets 409.
+- A stale version returns 409 and creates no rows.
+- Approval from `draft` or `audience_ready` returns 409.
+- Users without consent get `skipped` rows.
+- Approval after completion is a no-op 200.
+- A user matched through several events gets one row per channel.
+
+**Done when.** The spec tests are green, and a double click on the bare page is harmless.
+
+### 10. Mock provider
+
+**Goal.** A provider realistic enough to break a naive sender, and exact enough to be the test oracle.
+
+**Build.**
+
+- `POST /sms` and `POST /email`. `Idempotency-Key` is required. A repeated key replays the original result and is counted as a suppressed duplicate.
+- Failure modes, with rates from env and deterministic under a seed:
+  - 429 with `Retry-After`
+  - 500 before processing
+  - 500 or a dropped connection after the delivery is recorded
+  - added latency
+  - 400 for an invalid recipient
+- It enforces its own 100 per second per channel and answers 429 above that.
+- A ledger of deliveries by key and by recipient.
+- `GET /stats`: delivered, suppressed duplicates, peak per second per channel.
+- `POST /reset` for tests.
+- Exposed as an `http.Handler`, so tests mount it in process.
+
+**Tests (ordinary).** Each failure mode, dedupe by key, rate enforcement, stats.
+
+**Done when.** With failures switched on, the skeleton's naive worker visibly leaves messages unsent, and the stats endpoint shows what happened.
+
+### 11. Worker (TDD)
+
+**Goal.** Every eligible message is delivered at most once according to the provider's ledger, within the rate cap, despite failures and crashes.
+
+**Build.**
+
+- Retry policy as a pure function from (outcome, attempt) to one of: sent, retry after a delay, failed.
+  - 2xx is sent.
+  - 429 retries and honours `Retry-After`.
+  - 5xx, timeout and network error retry with exponential backoff and full jitter.
+  - Any other 4xx fails.
+  - Exhausted attempts fail.
+  - Starting values: 5 attempts, base 1 s, cap 60 s.
+- Claim, per channel: one statement moves a batch to `sending` with `SKIP LOCKED`, sets `locked_at` and increments `attempts`.
+- Send:
+  1. Load the user.
+  2. Re-check consent; without it the row becomes `skipped`.
+  3. Render, and re-assert the length; if it fails the row becomes `failed`.
+  4. Wait on the channel limiter.
+  5. POST with `Idempotency-Key` set to the message id and a client timeout (start with 5 s).
+- Finalize is fenced by `attempts`. A retry writes `next_attempt_at = now() + delay`.
+- Reaper: `sending` rows with a stale `locked_at` go back to `retry`. The threshold (start with 30 s) stays well above the client timeout.
+- The campaign moves to `completed` when no open rows remain.
+- Graceful shutdown on SIGTERM.
+- One worker process. One limiter per channel from `x/time/rate`: 100 per second, burst 1.
+
+**Spec tests.**
+
+- Unit, retry policy:
+  - Each outcome and attempt gives the expected action.
+  - The delay stays within its bounds for each attempt, with an injected random source.
+  - `Retry-After` is honoured and capped.
+- Integration:
+  - Concurrent claimers never receive the same row.
+  - A finalize with a stale attempt number changes nothing.
+  - A reaped message is sent again with the same key, and the provider suppresses it.
+  - Consent revoked after approval ends as `skipped`.
+- Chaos run, with every failure mode on:
+  - Every row ends in a terminal status.
+  - The provider ledger shows at most one delivery per (campaign, user, channel).
+  - The ledger shows no delivery to a non-consenting user.
+  - The ledger shows at most 100 per second per channel.
+
+**Done when.** The spec tests are green, and a 5,000-user campaign under the default failure rates completes with zero duplicates at the provider.
+
+### 12. Dashboard stream, metrics, health
+
+**Build.**
+
+- `GET /campaigns/{id}/events`: one snapshot per second from a single GROUP BY query, in the shape defined in `docs/API.md`. The stream ends when the campaign completes.
+- `/metrics` in Prometheus format on api and worker:
+  - LLM calls by purpose and outcome, validation failures by reason, LLM latency
+  - send attempts by channel and result, retries, queue depth, send latency
+- `/health`: database ping and LLM mode on api; database ping on worker.
+
+**Done when.**
+
+- The bare page follows a running campaign live and survives a refresh.
+- The metrics move during a run.
+- Health reports unhealthy when the database is stopped.
+
+### 13. Design handoff review
+
+Run this as soon as the handoff is in `design/`. It gates items 14 to 16.
+
+**Checklist.**
+
+- **Coverage:** every screen and state in `docs/DESIGN_BRIEF.md` has a frame.
+- **Data:** every element maps to a field in `docs/API.md`. Anything that needs data the API lacks is either cut from the design or added to the contract, decided explicitly.
+- **Flow:** the steps and actions match the campaign state table.
+- **Feasibility:** it can be ported to Vue without a component library; fonts and assets are self-contained; streaming areas work with text that arrives in pieces.
+- **Email layout:** table layout, inline CSS, fluid to 600px, placeholders present. It renders in a sandboxed iframe at 320px and 600px wide.
+- **Basics:** contrast, focus states, readable at tablet width.
+
+**Verdict, one of.**
+
+- **Accept.** The frontend items start.
+- **Revise.** Write a numbered list of changes to take back to Claude Design. Review again when it returns.
+- **Change the plan or the contract.** Update this file, `docs/API.md` and `DECISIONS.md` first.
+
+Record the verdict and the reasons in `DECISIONS.md` entry 21.
+
+### 14. Frontend: foundation, brief, audience
+
+**Build.**
+
+- Design tokens and base styles ported from the handoff as delivered.
+- Routes `/` and `/campaigns/:id`. The page renders the step given by the campaign's status.
+- API client and TypeScript types written from `docs/API.md`, a stream reader for generation, and an `EventSource` wrapper for events.
+- Mock LLM banner, driven by `/health`.
+- Campaign list with status, and the new-brief form.
+- Audience screen: the rule as readable conditions, counts per channel, sample users, the `unmapped` warning, zero audience, loading and failure.
+
+**Done when.** These screens match the handoff, and every state can be reached with the demo-fake scenarios.
+
+### 15. Frontend: content screen and email layout
+
+**Build.**
+
+- Content screen:
+  - thinking state
+  - streaming per field
+  - attempt indicator on a retry
+  - validation problems per field
+  - failure after three attempts
+  - edit mode, saved through the server
+  - regenerate with a note
+- SMS preview with the counter taken from the server's numbers.
+- Backend: the handoff's email layout replaces the placeholder `html/template`, with placeholders for the subject and the paragraphs.
+- Email preview: the server-rendered layout in a sandboxed iframe, with a mobile and desktop width toggle.
+
+**Done when.** The screen matches the handoff, the preview shows exactly what the worker sends, and there is no `v-html` anywhere.
+
+### 16. Frontend: approval, dashboard, states
+
+**Build.**
+
+- Approval: confirmation with per-channel counts, the button disabled while the request is in flight, a 409 handled by reloading the state.
+- Dashboard: per-channel progress, retrying, failed with reasons, skipped, send rate, completed.
+- Remaining states on every screen: loading, empty, not found, server error, refresh at every step.
+- Vitest tests for the stream reducer and the helpers.
+
+**Done when.** Every failure path in the flow diagram has a visible, recoverable state, and `make test` includes the Vitest run.
+
+### 17. Scheduled sending (optional)
+
+**Build.** An optional `send_at` on approval sets the messages' initial `next_attempt_at`. The campaign shows as scheduled until then.
+
+**Test.** Nothing is claimed before the time.
+
+**Not in this item.** Cancelling a scheduled campaign, and recipient time zones.
+
+### 18. Submission (mandatory)
+
+Starts no later than the last morning, whatever state item 17 is in.
+
+- **README:** the one command, an architecture summary with the diagrams, how to run tests and evals, the LLM modes and the demo-fake scenarios, the limitations and what was cut (from the list below).
+- **`DECISIONS.md`:** every entry complete, including what changed during implementation.
+- **`ai-sessions/`:** every Claude Code session exported, the Claude Design share link, and an index in order. Keys and personal data are removed. Other AI tools are named.
+- **Diagrams:** updated for two changes. There is no `approved` state, and content generation is a POST, not a GET.
+- **Clean-clone check** with no `.env`: `docker compose up`, the whole flow, `make test`.
+
+## Suggested pace
+
+A suggestion, not a commitment. Adjust it as the days go.
+
+| Day | Items |
+|---|---|
+| Sat 28 Nov | 1, 2, with 3 in parallel |
+| Sun 29 Nov | 4, 5, 6 |
+| Mon 30 Nov | 7, 8 |
+| Tue 1 Dec | 9, 10, 11 |
+| Wed 2 Dec | 12, 13, 14 (handoff accepted by the evening, or use the fallback) |
+| Thu 3 Dec | 15, 16, and 17 if there is time |
+| Fri 4 Dec | 18, submit |
+
+## Deferred and out of scope
+
+Sessions add to this list. Item 18 copies it into the README.
+
+- Authentication and more than one marketer.
+- A/B variants.
+- Content in the recipient's language: designed, not built. See `DECISIONS.md` entry 24.
+- Frequency capping across campaigns. "The same message" means one (campaign, user, channel).
+- GSM-7 and UCS-2 SMS segmenting. Limits are counted in Unicode code points.
+- More than one worker process. The rate limiter lives in the process.
+- A provider without idempotency keys.
+- Rules with OR across different fields. `in` covers alternatives within one field.
+- Cancelling a campaign after sending has started.
+- Unsubscribe links and legal footers.
+- Delivery receipts from the provider after acceptance.
+- An LLM judge for tone in the evals.
+- More than one email layout, and MJML.

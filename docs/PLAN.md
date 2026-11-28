@@ -6,7 +6,7 @@ Work order for the Smart Campaign Composer case.
 - Reasons for each decision: [../DECISIONS.md](../DECISIONS.md)
 - Rules that hold across all items: [../CLAUDE.md](../CLAUDE.md)
 
-Due about 4 Dec 2026 (case shared 27 Nov, 7 days). Confirm the exact hour from the case email.
+Due on the night of Fri 4 Dec 2026 (case shared 27 Nov, 7 days). That is the official deadline.
 
 ## How to use this file
 
@@ -54,9 +54,10 @@ Due about 4 Dec 2026 (case shared 27 Nov, 7 days). Confirm the exact hour from t
 2. **Before code.** The agent restates the item's scope and asks about anything unclear.
 3. **During.** Items marked TDD follow the protocol below.
 4. **End.** All of these hold:
+   - `/ponytail-review` has run on the session's changes. It is the single review step.
    - `make test` is green.
    - The Status column is updated.
-   - `DECISIONS.md` is amended if a decision was made or changed.
+   - `DECISIONS.md` is amended if a decision was made or changed. Evidence the item produced is filled in, and it is concrete: test file paths, red and green commit hashes, numbers from runs.
    - `docs/API.md` is updated if a request, response or event shape changed.
    - Anything postponed is added to "Deferred and out of scope".
    - The session is exported to `ai-sessions/NN-title.md`, with keys and personal data removed.
@@ -67,7 +68,7 @@ Due about 4 Dec 2026 (case shared 27 Nov, 7 days). Confirm the exact hour from t
 Applies to six parts: segment validator and compiler, LLM validation loop, content validator, idempotent approval, retry policy, duplicate prevention.
 
 1. **Types and stubs.** Exported types and function signatures, with doc comments that state the contract. Stub bodies return zero values and `ErrNotImplemented`, so each test fails on its own assertion. You review them; they are the spec.
-2. **Spec tests.** A subagent writes `*_spec_test.go`. It receives only the doc comments, the item's "Spec tests" list and the relevant lines of the case. It has seen no implementation.
+2. **Spec tests.** The `spec-writer` subagent (item 4) writes `*_spec_test.go`. It receives only the doc comments, the item's "Spec tests" list and the relevant lines of the case. It has seen no implementation.
 3. **Red.** You review the tests for coverage and correctness, run them, and see each one fail on an assertion. A compile error or a panic does not count.
 4. **Lock.** `make spec-lock`, then commit the tests and the lock alone, for example `test(segment): spec tests (red)`.
 5. **Green.** Implement without touching locked tests. If a locked test looks wrong, the agent stops and explains. You decide. A fix is its own commit with the reason in the message, followed by a new lock.
@@ -203,6 +204,7 @@ Docs only. If this item finishes before item 1, the skeleton follows the contrac
 - `make spec-lock` adds or refreshes entries. You run it at the red commit.
 - `make verify-spec` fails if a locked file differs from its checksum. `make test` runs it first.
 - A Claude Code hook (PreToolUse on Edit and Write) that refuses to modify the lock file or any spec test listed in it. Its message tells the agent to stop and ask. Spec tests not yet in the lock stay editable.
+- The `spec-writer` subagent definition, `.claude/agents/spec-writer.md`, for step 2 of the TDD protocol. It writes only `*_spec_test.go` files, from the doc comments, the item's "Spec tests" list and the relevant lines of the case. It repeats the testing override from `CLAUDE.md`, because Ponytail's rules are injected into subagents too: the "Spec tests" list is the scope, and Ponytail's one-small-test guidance does not apply.
 - CI on the repository host that runs `make test` on push and on pull requests.
 
 **Done when.**
@@ -210,11 +212,12 @@ Docs only. If this item finishes before item 1, the skeleton follows the contrac
 - An Edit to a locked spec test is refused in a normal session.
 - A locked spec test changed through the shell makes `make test` fail.
 - A new, unlocked spec test can still be written.
+- The `spec-writer` subagent loads in a new session, and its definition states the testing override.
 - CI is green.
 
 **Notes.**
 
-- Write the hook with the `update-config` skill and check its format against the current Claude Code docs.
+- Write the hook with the `update-config` skill and check its format against the current Claude Code docs. It goes into the existing `.claude/settings.json`, next to the Ponytail plugin declaration.
 - Do not assume `jq` is installed.
 - The guard is tamper-evident, not tamper-proof: a rewritten lock file shows in the diff.
 
@@ -268,15 +271,15 @@ Record the findings in `DECISIONS.md` entry 2.
 - `internal/llm`:
   - `Client` interface with two methods: generate a rule, stream content.
   - Claude adapter on the official Go SDK, with structured outputs and typed errors for transport failure, refusal and truncation.
-  - Model and effort per call from env: `ANTHROPIC_MODEL_RULE`, `ANTHROPIC_MODEL_CONTENT`, `ANTHROPIC_EFFORT_RULE`, `ANTHROPIC_EFFORT_CONTENT`. Provisional default until item 8: `claude-sonnet-5-5` for both calls.
+  - Model and effort per call from env: `ANTHROPIC_MODEL_RULE`, `ANTHROPIC_MODEL_CONTENT`, `ANTHROPIC_EFFORT_RULE`, `ANTHROPIC_EFFORT_CONTENT`. Provisional default until item 8: `claude-sonnet-5-5` for both calls. The adapter never sends a `thinking` field; depth is set by effort only, so a model switched through env cannot cause a 400.
   - Demo fake for no-key mode: plausible canned output with delays. A marker in the brief selects a scenario: invalid then valid, three failures, zero audience, unmapped warning.
   - Scripted fake for tests: returns exactly what the test queues.
-- Validation loop: call, parse, validate, retry with the validator's messages as feedback. After three attempts it returns a typed failure that lists the reasons. Transport retries stay in the SDK and do not consume attempts.
+- Validation loop: call, parse, validate, retry with the validator's messages as feedback. After three attempts it returns a typed failure that lists the reasons. A truncated reply (`max_tokens`) counts as an attempt and is retried once with a larger `max_tokens` (start with double); a second truncation fails at once. Transport retries stay in the SDK and do not consume attempts.
 - The rule prompt is built from the segment catalog. The brief is passed as delimited data.
 - No recipient data is sent. The `Client` methods take only the brief, the catalog and feedback, which is what enforces it.
 - Mode: `LLM_PROVIDER=auto|claude|fake`, where `auto` means the fake when no key is set. `/health` reports the mode. A key that is set but rejected is an error, never a silent fallback.
 - Rule generation is wired into the audience endpoint.
-- Adapter wire tests (ordinary; they need one recording run with a key): replay recorded API responses through the real adapter with `httptest`. Cases: normal, refusal, truncated, 429 then success.
+- Adapter wire tests (ordinary; they need one recording run with a key): replay recorded API responses through the real adapter with `httptest`. Cases: normal, refusal, truncated, 429 then success. Each case also asserts that the request body has no `thinking` field.
 
 **Spec tests, on the scripted fake.**
 
@@ -284,7 +287,8 @@ Record the findings in `DECISIONS.md` entry 2.
 - Invalid then valid, and the second call's feedback contains the validator's message.
 - Three invalid attempts return a failure that lists each reason.
 - A refusal is not retried.
-- Truncated output is retried.
+- Truncated output is retried once, and the retry asks for a larger `max_tokens`.
+- A second truncation returns a failure, with attempts left or not.
 - A transport error surfaces without consuming an attempt.
 - Cancelling the context stops the loop.
 
@@ -545,8 +549,8 @@ Record the verdict and the reasons in `DECISIONS.md` entry 21.
 
 Starts no later than the last morning, whatever state item 17 is in.
 
-- **README:** the one command, an architecture summary with the diagrams, how to run tests and evals, the LLM modes and the demo-fake scenarios, the limitations and what was cut (from the list below).
-- **`DECISIONS.md`:** every entry complete, including what changed during implementation.
+- **README:** the one command, a short five-minute tour for reviewers (what to run, what to click, what to look at), an architecture summary with the diagrams, how to run tests and evals, the LLM modes and the demo-fake scenarios, and the known limitations: what was cut (from the list below) and the `/ponytail-debt` ledger of `shortcut:` comments.
+- **`DECISIONS.md`:** every entry and table row complete, with concrete evidence, including what changed during implementation.
 - **`ai-sessions/`:** every Claude Code session exported, the Claude Design share link, and an index in order. Keys and personal data are removed. Other AI tools are named.
 - **Diagrams:** updated for two changes. There is no `approved` state, and content generation is a POST, not a GET.
 - **Clean-clone check** with no `.env`: `docker compose up`, the whole flow, `make test`.
@@ -558,12 +562,14 @@ A suggestion, not a commitment. Adjust it as the days go.
 | Day | Items |
 |---|---|
 | Sat 28 Nov | 1, 2, with 3 in parallel |
-| Sun 29 Nov | 4, 5, 6 |
-| Mon 30 Nov | 7, 8 |
-| Tue 1 Dec | 9, 10, 11 |
-| Wed 2 Dec | 12, 13, 14 (handoff accepted by the evening, or use the fallback) |
+| Sun 29 Nov | 4, 5, 6. In the evening, after item 3, you run the Claude Design session |
+| Mon 30 Nov | 7, 8, and 13 if the handoff is in. Checkpoint at night |
+| Tue 1 Dec | 9, 10, 11, and 13 if it did not run on Monday |
+| Wed 2 Dec | 12, 14 (item 13 passed by the evening at the latest, or use the fallback) |
 | Thu 3 Dec | 15, 16, and 17 if there is time |
-| Fri 4 Dec | 18, submit |
+| Fri 4 Dec | 18, submit by night |
+
+**Checkpoint, Monday night.** If items 1 to 6 are not done by the night of Mon 30 Nov, you ask for more time on Tuesday morning.
 
 ## Deferred and out of scope
 
@@ -571,7 +577,7 @@ Sessions add to this list. Item 18 copies it into the README.
 
 - Authentication and more than one marketer.
 - A/B variants.
-- Content in the recipient's language: designed, not built. See `DECISIONS.md` entry 24.
+- Content in the recipient's language: designed, not built. See `DECISIONS.md` row 24.
 - Frequency capping across campaigns. "The same message" means one (campaign, user, channel).
 - GSM-7 and UCS-2 SMS segmenting. Limits are counted in Unicode code points.
 - More than one worker process. The rate limiter lives in the process.

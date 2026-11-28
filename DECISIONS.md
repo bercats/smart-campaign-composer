@@ -1,21 +1,53 @@
 # Decisions
 
-Why the system is built the way it is. Each entry lists the options that were considered, the choice, the reason, what the choice costs, and the evidence once it exists.
+Why the system is built the way it is. The two tables are the short version: every decision, the choice, and the reason in one line. The fifteen decisions in the first table shaped the system. Each has a full entry below with the options that were considered, what the choice costs, and the evidence. Numbers are stable, so the full entries skip the numbers that live in the second table.
 
-Status values:
+A full entry ends with its status and its evidence:
 
-- **planned**: decided, not built yet
-- **implemented**: built, evidence filled in
-- **changed**: the decision moved during implementation; the entry says how and why
-- **designed, not built**: thought through and left out on purpose
+- **Status** is one of **planned** (decided, not built yet), **implemented** (built, evidence filled in), **changed** (the decision moved during implementation; the entry says how and why) and **designed, not built** (thought through and left out on purpose).
+- **Evidence**, once filled, is concrete: test file paths, red and green commit hashes, numbers from runs. "To fill" marks what is still owed.
 
 Requirements are in [docs/CASE.md](docs/CASE.md). The work order is in [docs/PLAN.md](docs/PLAN.md).
 
----
+## Summary
+
+| # | Decision | Choice | Why |
+|---|---|---|---|
+| [1](#1-two-claude-calls) | Two Claude calls | The rule as JSON without streaming, then the copy as streamed JSON. | Each output gets its own schema, validator and retry loop, and the marketer fixes the audience before any copy is written. |
+| [2](#2-structured-output-and-streaming-of-structured-content) | Structured output and streaming | Structured outputs on both calls. Copy fields are forwarded as they stream, then the complete JSON is parsed and validated. | The case wants validated JSON and copy that streams. This meets both without weakening either. |
+| [3](#3-segment-rule-language-and-compilation) | Segment rule language | A flat AND list drawn from a field catalog. The compiler takes identifiers from the catalog, passes values as placeholders and turns event checks into `EXISTS`. | LLM output is only ever a lookup key or a query parameter, and one catalog drives the validator, the compiler, the schema and the prompt. |
+| [4](#4-validation-loop-and-failure-classes) | Validation loop | Up to three attempts, each retry carrying the validator's messages. Truncation is retried once with a larger `max_tokens`. A refusal is not retried. | Feedback converges quickly, the bound keeps cost and latency predictable, and copy is never silently rewritten. |
+| [5](#5-guarding-against-a-valid-but-wrong-audience) | A valid but wrong audience | Deterministic guards plus the human: an `unmapped` list, no empty rule, enum values checked against the database, and the rule rendered as text with the count and sample users. | The marketer approves what the system will do, rendered from the same data the SQL is compiled from. |
+| [6](#6-running-and-testing-without-an-api-key) | No API key | A scripted fake for tests, a demo fake with scenarios for no-key mode, and wire tests that replay recorded responses through the real adapter. `LLM_PROVIDER=auto` uses the fake when no key is set. | The reviewer runs one command, and a key that is set but rejected is an error, never a silent fallback. |
+| [7](#7-models-per-call-chosen-by-eval) | Models per call | Model and effort per call from env, with defaults set by an eval of Haiku 5.5, Sonnet 5.5 and Opus 5.5. The adapter never sends a `thinking` field. | Use the cheapest model that passes, decided on evidence. |
+| [9](#9-limits-character-counting-personalization) | Limits and personalization | Unicode code points, checked with the longest first name in the audience and asserted again per recipient. Variables go through a plain replacer over a whitelist. | One definition of length, in one place, that holds for every recipient. |
+| [10](#10-queue-postgres-table-with-skip-locked) | Queue | The `messages` table is the queue, claimed with `FOR UPDATE SKIP LOCKED`. | Enqueue commits with approval, so there is no outbox, and the queue never needs more than 200 dequeues a second. |
+| [11](#11-delivery-semantics-and-duplicate-prevention) | Duplicate prevention | At least once, made effectively once by the message id as `Idempotency-Key`, with one guard for each path to a duplicate. | Each layer closes one concrete path, and the last line of defence sits at the receiver. |
+| [12](#12-retry-policy) | Retry policy | By outcome: 429 honours `Retry-After`; 5xx, timeouts and network errors back off exponentially with full jitter; any other 4xx fails. Five attempts. | It never retries what cannot succeed, jitter spreads the retries, and the delay lives in the row, so backoff survives a restart. |
+| [15](#15-campaign-state-machine-idempotent-approval-content-version) | State machine and approval | A conditional UPDATE for every transition. Approval and message insert are one transaction. Approve and save carry `content_version`. | The database decides the winner of a race, and what was approved is what was previewed. |
+| [19](#19-backend-language-layout-and-dependencies) | Language, layout, dependencies | Go, with packages by domain under `internal/` and one `cmd/` directory per binary. Standard library first, `pgx` with plain SQL, no ORM. | Goroutines fit a rate-limited sender, the pure packages test without a database, and the SQL a reviewer wants to read stays visible. |
+| [21](#21-frontend-contract-first-design-handoff-review-gate) | Frontend | API contract and design brief first, then a Claude Design handoff that is reviewed before any Vue code. The UI is a projection of the server-side campaign status. | A design made against real fields and real states needs no rework, and a refresh restores the right screen. |
+| [22](#22-testing-strategy) | Testing strategy | Red-first on the six parts where a bug is costly. Spec tests come from a subagent that has seen no implementation and are locked by checksum. | An author who has not seen the implementation cannot write tests that mirror its bugs, and red-then-green commits show how AI output was verified. |
+
+## Smaller decisions
+
+These have no full entry. One line of reasoning each.
+
+| # | Decision | Choice | Why |
+|---|---|---|---|
+| 8 | Email: text from Claude, fixed layout | Claude returns a subject and a plain-text body. The layout is fixed and email-safe, comes from the Claude Design handoff, and is embedded as `html/template` with the text passed as data. | Text passed as data is escaped automatically, what is previewed is what is sent, and one layout does not justify MJML and a build step. |
+| 13 | Rate limiting | One `x/time/rate` limiter per channel, 100 per second, burst 1, in exactly one worker process. Every request waits on it, retries included. | A strict cap needs a burst of about one, and a single process keeps the limit exact without shared state. Scaling out means moving the bucket to shared storage. |
+| 14 | Consent enforcement | In backend SQL at materialization and again at send, never in the rule. Users without consent get a `skipped` row. | The rule cannot remove a filter it never contained, and the second check covers a revocation between approval and send. |
+| 16 | Rendering at send time | Each message is rendered at send, from the immutable approved content. | Queue rows stay narrow, materialization stays one set-based insert, and consent and length are re-checked against current user data. The exact text sent is not stored per message. |
+| 17 | Live updates and streaming transport | Generation is a POST read as a fetch stream. The dashboard is an `EventSource` fed by one aggregate query per second. | A side effect belongs to a POST: an `EventSource` reconnect would start a second paid Claude call. Snapshots are stateless, so a reconnect needs no replay. |
+| 18 | Data model, migrations, seed | goose, run by the one-shot `setup` service. A deterministic SQL seed of about 5,000 users with events dated relative to `now()`. Constraints carry as many invariants as the database can express. | Relative dates keep "the last 30 days" meaningful whenever the reviewer runs it, and a constraint cannot be forgotten by a code path. |
+| 20 | Compose topology | Six services: `db`, `setup`, `api`, `worker`, `mockprovider`, `web`. One Go image, nginx serving the SPA and proxying `/api`, and the key passed as `${ANTHROPIC_API_KEY:-}`. | `api` and `worker` wait for a healthy `db` and a completed `setup`, one origin means no CORS, and `env_file` would fail without a `.env`, which is the reviewer's situation. |
+| 23 | Scheduled sending | Optional (item 17). `send_at` on approval sets the initial `next_attempt_at`. | The queue already refuses to claim a row before its time, so scheduling needs no new component. It leaves out cancelling a scheduled campaign and recipient time zones. |
+| 24 | Content in the recipient's language | Designed, not built. `users.language`; the primary variant comes from the brief and the others are localized from it by the same content call, each with its own validation loop; approval needs every variant valid; the worker picks by language and falls back to the primary. | It widens the schema, the content call, the validator, the preview and the worker, and a solid core flow came first. Still open: approving text the marketer cannot read, right-to-left scripts, SMS length in non-Latin scripts. |
+| 25 | Out of scope and known limitations | One running list in [docs/PLAN.md](docs/PLAN.md) under "Deferred and out of scope", repeated in the README at submission. The main items: no authentication, no A/B variants, no frequency capping across campaigns, SMS length in code points, one worker process, a provider that honours idempotency keys. | The case prefers a solid core flow and asks for what was left out to be listed. |
+| 26 | Ponytail in agent sessions | The Ponytail plugin is declared in `.claude/settings.json` and runs at `full` in every session. Its ladder decides how something is built, never whether. The TDD protocol overrides its one-small-test rule. `/ponytail-review` is the single review step at the end of a session, and `/ponytail-debt` lists the marked shortcuts for the README. | The case asks for no unnecessary complexity, and agent-written code tends to grow. Requirements and invariants stay outside its reach. |
 
 ## 1. Two Claude calls
-
-**Status:** planned
 
 **Context.** One brief has to produce an audience rule and channel copy, and the marketer checks each.
 
@@ -31,13 +63,9 @@ Requirements are in [docs/CASE.md](docs/CASE.md). The work order is in [docs/PLA
 
 **Cost, and when to revisit.** Two round trips. Revisit if briefs start to need a conversation to pin down the audience.
 
-**Evidence.** To fill.
-
----
+**Status:** planned. **Evidence.** To fill.
 
 ## 2. Structured output and streaming of structured content
-
-**Status:** planned
 
 **Context.** The case asks for JSON that the backend validates, and for copy that streams onto the screen. These pull against each other.
 
@@ -59,13 +87,9 @@ Requirements are in [docs/CASE.md](docs/CASE.md). The work order is in [docs/PLA
 
 **Cost, and when to revisit.** A small incremental field extractor. Text is visible before it is validated. The first request with a new schema pays a one-time compile delay.
 
-**Evidence.** To fill: spike findings on the Go binding, text deltas and field order.
-
----
+**Status:** planned. **Evidence.** To fill: spike findings on the Go binding, text deltas and field order.
 
 ## 3. Segment rule language and compilation
-
-**Status:** planned
 
 **Context.** The case forbids running LLM output as SQL. The rule has to express the example brief: a city, an event that happened, an event that did not, a time window.
 
@@ -82,13 +106,9 @@ Requirements are in [docs/CASE.md](docs/CASE.md). The work order is in [docs/PLA
 
 **Cost, and when to revisit.** No OR across different fields. Add condition groups if real briefs need them.
 
-**Evidence.** To fill: spec tests and fuzz results.
-
----
+**Status:** planned. **Evidence.** To fill: spec tests and fuzz results.
 
 ## 4. Validation loop and failure classes
-
-**Status:** planned
 
 **Context.** Structured outputs guarantee shape, not meaning. An SMS can be valid JSON and 171 characters long.
 
@@ -102,23 +122,19 @@ Requirements are in [docs/CASE.md](docs/CASE.md). The work order is in [docs/PLA
 **Decision.** Up to three attempts, each retry carrying the validator's messages. Failure classes:
 
 - Invalid content: retried.
-- Truncated output (`max_tokens`): retried.
+- Truncated output (`max_tokens`): retried once with a larger `max_tokens`, then failed.
 - Refusal: not retried.
 - Transport errors: retried by the SDK on its own budget.
 
-After three attempts the marketer sees a typed failure with the reasons.
+After three attempts, or a second truncation, the marketer sees a typed failure with the reasons.
 
-**Why.** Feedback converges quickly, and the bound keeps cost and latency predictable. The system never silently rewrites copy.
+**Why.** Feedback converges quickly, and the bound keeps cost and latency predictable. The system never silently rewrites copy. A truncated reply ran out of token budget. A retry with the same settings will often truncate again, especially with thinking on, because thinking spends from the same `max_tokens`. So the one retry raises the budget.
 
 **Cost, and when to revisit.** Worst case is three times the latency. The attempts are visible in the UI.
 
-**Evidence.** To fill: loop spec tests; first-attempt valid rates from the evals.
-
----
+**Status:** planned. **Evidence.** To fill: loop spec tests; first-attempt valid rates from the evals.
 
 ## 5. Guarding against a valid but wrong audience
-
-**Status:** planned
 
 **Context.** A rule can pass every check and still mean the wrong thing. Sending to the wrong audience is the most expensive mistake this product can make.
 
@@ -140,13 +156,9 @@ After three attempts the marketer sees a typed failure with the reasons.
 
 **Cost, and when to revisit.** It depends on the marketer reading the summary.
 
-**Evidence.** To fill.
-
----
+**Status:** planned. **Evidence.** To fill.
 
 ## 6. Running and testing without an API key
-
-**Status:** planned
 
 **Context.** Tests must run without a key, and a reviewer should be able to run the whole system with no setup.
 
@@ -172,13 +184,9 @@ After three attempts the marketer sees a typed failure with the reasons.
 
 **Cost, and when to revisit.** Demo output is canned. Recordings go stale when the API changes.
 
-**Evidence.** To fill.
-
----
+**Status:** planned. **Evidence.** To fill.
 
 ## 7. Models per call, chosen by eval
-
-**Status:** planned
 
 **Context.** Rule extraction is close to classification. The copy is short but has hard limits and is usually Turkish. The marketer feels the time to first token.
 
@@ -188,41 +196,15 @@ After three attempts the marketer sees a typed failure with the reasons.
 - A model per call, chosen by reputation.
 - A model per call, chosen by measurement.
 
-**Decision.** Model and effort are set per call from env. An eval compares Haiku 5.5, Sonnet 5.5 and Opus 5.5 on accuracy, latency and cost per campaign, and sets the defaults. Until it has run, both calls use `claude-sonnet-5-5`.
+**Decision.** Model and effort are set per call from env. An eval compares Haiku 5.5, Sonnet 5.5 and Opus 5.5 on accuracy, latency and cost per campaign, and sets the defaults. Until it has run, both calls use `claude-sonnet-5-5`. The adapter never sends a `thinking` field; depth is set by effort only.
 
-**Why.** Use the cheapest model that passes, and decide on evidence.
+**Why.** Use the cheapest model that passes, and decide on evidence. The three models accept different `thinking` settings, and all of them accept a request without the field, so a model switched through env cannot be rejected with a 400.
 
 **Cost, and when to revisit.** The eval has to be maintained. Prices and models change; rerun it when they do.
 
-**Evidence.** To fill: `docs/evals.md`.
-
----
-
-## 8. Email: text from Claude, fixed email-safe layout
-
-**Status:** planned
-
-**Context.** Email needs HTML. Email clients need table layouts and inline CSS.
-
-**Options.**
-
-- Claude writes the HTML. Injection risk, broken markup, and nothing to validate against.
-- A fixed layout authored in MJML and compiled. Worth its toolchain for many or complex layouts.
-- A fixed email-safe layout delivered by the design handoff.
-
-**Decision.** Claude returns a subject and a plain-text body. The layout comes from Claude Design: table-based, inline CSS, one column fluid up to 600px. It is embedded as an `html/template` layout with the text passed as data. The preview is the server-rendered layout in a sandboxed iframe.
-
-**Why.** Text passed as data is escaped automatically. What is previewed is what is sent. One layout does not justify a second authoring format and a build step.
-
-**Cost, and when to revisit.** One layout, and no rich formatting inside the body. Revisit MJML if there are several layouts or multi-column ones.
-
-**Evidence.** To fill.
-
----
+**Status:** planned. **Evidence.** To fill: `docs/evals.md`.
 
 ## 9. Limits, character counting, personalization
-
-**Status:** planned
 
 **Context.** SMS is limited to 160 characters and the subject to 80, and `{{first_name}}` changes the length per recipient.
 
@@ -249,13 +231,9 @@ After three attempts the marketer sees a typed failure with the reasons.
 
 **Cost, and when to revisit.** A real provider would bill a Turkish SMS over 70 UCS-2 characters as several segments. This is a stated limitation.
 
-**Evidence.** To fill: content validator spec tests.
-
----
+**Status:** planned. **Evidence.** To fill: content validator spec tests.
 
 ## 10. Queue: Postgres table with SKIP LOCKED
-
-**Status:** planned
 
 **Context.** Sending is asynchronous, at most 100 messages per second per channel.
 
@@ -274,13 +252,9 @@ After three attempts the marketer sees a typed failure with the reasons.
 
 **Cost, and when to revisit.** Polling, and vacuum pressure at high volume. At thousands per second, partition `messages` by day or move dispatch to a log. Move to River if owning the claim and reaper code stops being worth it.
 
-**Evidence.** To fill.
-
----
+**Status:** planned. **Evidence.** To fill.
 
 ## 11. Delivery semantics and duplicate prevention
-
-**Status:** planned
 
 **Context.** The same message must never reach the same person twice, and the provider fails in ways that hide whether it accepted a message.
 
@@ -308,13 +282,9 @@ After three attempts the marketer sees a typed failure with the reasons.
 
 **Cost, and when to revisit.** The guarantee depends on the provider honouring the key. With a provider that does not, ambiguous outcomes must not be retried and are reconciled by status lookup instead. Frequency capping across campaigns is out of scope.
 
-**Evidence.** To fill: the chaos run asserted at the provider ledger.
-
----
+**Status:** planned. **Evidence.** To fill: the chaos run asserted at the provider ledger.
 
 ## 12. Retry policy
-
-**Status:** planned
 
 **Context.** The mock provider returns 429, 500 and delays. The case leaves the strategy to us.
 
@@ -338,57 +308,9 @@ Starting values are 5 attempts, a 1 s base and a 60 s cap. The policy is a pure 
 
 **Cost, and when to revisit.** A 429 counts as an attempt, so sustained throttling can exhaust the budget. A deadline per message would be better business logic. There is no manual re-drive for failed messages.
 
-**Evidence.** To fill: retry policy spec tests.
-
----
-
-## 13. Rate limiting
-
-**Status:** planned
-
-**Context.** At most 100 messages per second per channel.
-
-**Options.**
-
-- A token bucket in the worker process.
-- A bucket in Postgres or Redis. Works across replicas, at the price of a hot row or a new service.
-- Lean on the provider's 429. Wasteful, and it burns attempts.
-
-**Decision.** One `x/time/rate` limiter per channel, 100 per second, burst 1, in exactly one worker process. Every request waits on it, retries included.
-
-**Why.** A token bucket allows rate plus burst within a window, so a strict cap needs a burst of about one. A single process keeps the limit exact without shared state.
-
-**Cost, and when to revisit.** The worker cannot be scaled out without moving the bucket to shared storage.
-
-**Evidence.** To fill: peak rate at the provider ledger.
-
----
-
-## 14. Consent enforcement
-
-**Status:** planned
-
-**Context.** A user without consent for a channel never receives a message on it.
-
-**Options.**
-
-- Make consent part of the rule. Claude could omit it.
-- Filter at materialization only. Stale if consent is revoked before the send.
-- Filter at materialization and check again at send.
-
-**Decision.** Both points, in backend SQL. Users without consent get a `skipped` row, so the audit trail shows why they received nothing.
-
-**Why.** The rule cannot remove a filter it never contained. The second check covers a revocation between approval and send, and costs nothing because the worker loads the user anyway.
-
-**Cost, and when to revisit.** Skipped rows take space in the queue table.
-
-**Evidence.** To fill.
-
----
+**Status:** planned. **Evidence.** To fill: retry policy spec tests.
 
 ## 15. Campaign state machine, idempotent approval, content version
-
-**Status:** planned
 
 **Context.** Requests repeat and race: double clicks, client retries, two tabs.
 
@@ -409,91 +331,9 @@ Starting values are 5 attempts, a 1 s base and a 60 s cap. The policy is a pure 
 
 **Cost, and when to revisit.** Materialization is synchronous. That is fine for thousands of recipients. For millions it would be chunked, and an intermediate state would return.
 
-**Evidence.** To fill: approval spec tests.
-
----
-
-## 16. Rendering at send time
-
-**Status:** planned
-
-**Context.** Each message needs the recipient's name substituted.
-
-**Options.**
-
-- Render at approval and store the text per message. The exact text is auditable, but queue rows get wide and rendering happens in SQL or row by row.
-- Render at send, from the immutable approved content.
-
-**Decision.** Render at send.
-
-**Why.** Queue rows stay narrow, materialization stays one set-based insert, and consent and length are re-checked against current user data.
-
-**Cost, and when to revisit.** The exact text sent is not stored per message. Revisit if an audit of exact text is required.
-
-**Evidence.** To fill.
-
----
-
-## 17. Live updates and streaming transport
-
-**Status:** planned
-
-**Context.** Copy streams to the screen, and the dashboard is live.
-
-**Options, for transport.**
-
-- WebSocket. Bidirectional, which nothing here needs.
-- Client polling. Simplest, but it cannot stream copy.
-- Server-sent events.
-
-**Options, for starting a generation.**
-
-- GET with `EventSource`. It reconnects on its own, which would start a second paid Claude call.
-- POST with the stream in the response body, read with `fetch`.
-
-**Options, for the dashboard.**
-
-- Push each change, through LISTEN/NOTIFY or events from the worker.
-- A snapshot from the database every second.
-
-**Decision.** POST with a fetch stream for generation. `EventSource` for the dashboard, fed by one aggregate query per second.
-
-**Why.** A side effect belongs to a POST. For a read-only stream, automatic reconnect is the behaviour we want. Snapshots are stateless, so a reconnect needs no replay.
-
-**Cost, and when to revisit.** One-second resolution, and one query per second per open dashboard.
-
-**Evidence.** To fill.
-
----
-
-## 18. Data model, migrations, seed
-
-**Status:** planned
-
-**Options, for migrations.**
-
-- Init scripts in the Postgres image. They run once on an empty volume and are not migrations.
-- goose, embedded in the binary and run by a one-shot service.
-- golang-migrate. Equivalent, with two files per migration.
-
-**Options, for the seed.**
-
-- SQL with `generate_series` and `setseed`. No extra code path.
-- A Go generator. More control over cohorts.
-
-**Decision.** goose, run by `setup`. A deterministic seed of about 5,000 users, SQL first, with events dated relative to `now()` and cohorts built so the example brief returns a realistic count. Constraints (UNIQUE, CHECK) carry as many invariants as the database can express.
-
-**Why.** Relative dates keep "the last 30 days" meaningful whenever the reviewer runs it. A constraint cannot be forgotten by a code path.
-
-**Cost, and when to revisit.** Until submission, migrations are edited in place and the database is recreated.
-
-**Evidence.** To fill.
-
----
+**Status:** planned. **Evidence.** To fill: approval spec tests.
 
 ## 19. Backend language, layout and dependencies
-
-**Status:** planned
 
 **Options, for the language.** The case allows Go or PHP.
 
@@ -520,39 +360,9 @@ An interface exists only where there are two implementations.
 
 **Cost, and when to revisit.** Some hand-written row scanning.
 
-**Evidence.** To fill.
-
----
-
-## 20. Compose topology
-
-**Status:** planned
-
-**Options.**
-
-- Migrations at API startup. Two services can race to migrate.
-- A one-shot `setup` service that migrates and seeds, then exits.
-- One image per binary, or one image holding all Go binaries.
-- The Go API serving the built frontend, or nginx in front.
-- `env_file: .env`, or `environment:` with defaults.
-
-**Decision.** Six services: `db`, `setup`, `api`, `worker`, `mockprovider`, `web`. One Go image; services differ by command. nginx serves the SPA and proxies `/api`. The key is passed as `${ANTHROPIC_API_KEY:-}`.
-
-**Why.**
-
-- `depends_on` alone orders start, not readiness, so `api` and `worker` wait for `db` to be healthy and `setup` to complete.
-- One origin means no CORS.
-- `env_file` fails when the file is missing, which is the reviewer's situation.
-
-**Cost, and when to revisit.** nginx needs buffering off for streams. The API serving the frontend would remove one container.
-
-**Evidence.** To fill: the clean-clone run.
-
----
+**Status:** planned. **Evidence.** To fill.
 
 ## 21. Frontend: contract first, design handoff, review gate
-
-**Status:** planned
 
 **Context.** The UI is designed in Claude Design and implemented by Claude Code.
 
@@ -572,13 +382,9 @@ An interface exists only where there are two implementations.
 
 **Cost, and when to revisit.** The frontend starts later. The skeleton's bare page is the fallback if the handoff is late.
 
-**Evidence.** To fill: the review verdict and its reasons.
-
----
+**Status:** planned. **Evidence.** To fill: the review verdict and its reasons.
 
 ## 22. Testing strategy
-
-**Status:** planned
 
 **Options, for scope.**
 
@@ -605,56 +411,4 @@ Supporting choices:
 
 **Cost, and when to revisit.** A spec test can be wrong; the fix is a separate, approved commit. The lock is tamper-evident, not tamper-proof.
 
-**Evidence.** To fill: the red and green commits per part.
-
----
-
-## 23. Scheduled sending
-
-**Status:** planned, optional
-
-**Options.**
-
-- A scheduler service or cron.
-- Delayed jobs in a broker.
-- An initial `next_attempt_at` in the future.
-
-**Decision.** The third: `send_at` on approval sets `next_attempt_at`.
-
-**Why.** The queue already refuses to claim a row before its time, so scheduling needs no new component.
-
-**Cost, and when to revisit.** No cancelling of a scheduled campaign, and no recipient time zones.
-
-**Evidence.** To fill.
-
----
-
-## 24. Content in the recipient's language
-
-**Status:** designed, not built
-
-**Design.**
-
-- `users.language`, and the audience step reports the languages present.
-- The primary variant is generated from the brief. Other languages are localized from it by the same content call with a language parameter, each with its own validation loop and stream.
-- Approval requires every variant to be valid, and `content_version` covers all of them.
-- The worker picks the variant for the recipient's language and falls back to the primary.
-
-**Why not built.** It widens the schema, the content call, the validator, the preview and the worker. A solid core flow came first, and no part of the core was shaped around it.
-
-**What it would also need.** A way for the marketer to approve text they cannot read, and decisions on right-to-left scripts and on SMS length in non-Latin scripts.
-
----
-
-## 25. Out of scope and known limitations
-
-**Status:** planned
-
-The running list is in [docs/PLAN.md](docs/PLAN.md) under "Deferred and out of scope", and the README repeats it at submission. The main items:
-
-- No authentication; one marketer.
-- No A/B variants.
-- No frequency capping across campaigns.
-- SMS length in code points, not GSM-7 or UCS-2 segments.
-- One worker process.
-- A provider that honours idempotency keys is assumed.
+**Status:** planned. **Evidence.** To fill: the red and green commits per part.

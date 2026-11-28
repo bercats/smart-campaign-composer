@@ -1,0 +1,82 @@
+# docker compose up --build, then http://localhost:8080. No .env is needed.
+
+x-go: &go
+  build: .
+
+x-database-url: &database-url postgres://app:app@db:5432/app
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: app
+    volumes:
+      - dbdata:/var/lib/postgresql
+    healthcheck:
+      # Over TCP on purpose: during first-time init Postgres listens on its socket only,
+      # and a socket check would report healthy before the real server is up.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "app", "-d", "app"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Runs once and exits: migrations, then the seed.
+  setup:
+    <<: *go
+    command: ["setup"]
+    environment:
+      DATABASE_URL: *database-url
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *go
+    command: ["api"]
+    environment:
+      DATABASE_URL: *database-url
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    depends_on: &migrated
+      db:
+        condition: service_healthy
+      setup:
+        condition: service_completed_successfully
+
+  worker:
+    <<: *go
+    command: ["worker"]
+    environment:
+      DATABASE_URL: *database-url
+      PROVIDER_URL: http://mockprovider:8082
+    depends_on: *migrated
+
+  mockprovider:
+    <<: *go
+    command: ["mockprovider"]
+
+  web:
+    build: web
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+
+  # Test runners for `make test`. The profile keeps them out of `docker compose up`.
+  go-test:
+    profiles: [test]
+    build:
+      context: .
+      target: build
+    command: ["go", "test", "./..."]
+
+  web-test:
+    profiles: [test]
+    build:
+      context: web
+      target: build
+    command: ["npm", "test"]
+
+volumes:
+  dbdata:

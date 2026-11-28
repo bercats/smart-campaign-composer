@@ -31,3 +31,7 @@ go.work.sum
 
 .vscode/
 .DS_Store
+
+# Web build output and packages
+node_modules/
+dist/

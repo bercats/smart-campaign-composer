@@ -1,0 +1,7 @@
+# Allow list for the Go image: a change to docs or to web/ must not rebuild it.
+*
+!go.mod
+!go.sum
+!cmd
+!internal
+!migrations

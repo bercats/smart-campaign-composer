@@ -7,7 +7,7 @@ Take-home case. A marketer's brief becomes an audience and SMS and email copy th
 - API shapes: `docs/API.md` (written in work item 3)
 - Reasons: `DECISIONS.md`
 
-**Status.** Planning is done and code starts with work item 1. The commands and paths below are the target. If one does not exist yet, the current work item creates it. If one stops being true, fix this file in the same change.
+**Status.** The walking skeleton (work item 1) runs end to end on fake logic. The status of every item is in `docs/PLAN.md`. The commands and paths below are the target. If one does not exist yet, the current work item creates it. If one stops being true, fix this file in the same change.
 
 ## Commands
 

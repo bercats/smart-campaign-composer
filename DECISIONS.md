@@ -1,6 +1,6 @@
 # Decisions
 
-Why the system is built the way it is. The two tables are the short version: every decision, the choice, and the reason in one line. The fifteen decisions in the first table shaped the system. Each has a full entry below with the options that were considered, what the choice costs, and the evidence. Numbers are stable, so the full entries skip the numbers that live in the second table.
+Why the system is built the way it is. The two tables are the short version: every decision, the choice, and the reason in one line. The sixteen decisions in the first table shaped the system. Each has a full entry below with the options that were considered, what the choice costs, and the evidence. Numbers are stable, so the full entries skip the numbers that live in the second table.
 
 A full entry ends with its status and its evidence:
 
@@ -26,6 +26,7 @@ Requirements are in [docs/CASE.md](docs/CASE.md). The work order is in [docs/PLA
 | [12](#12-retry-policy) | Retry policy | By outcome: 429 honours `Retry-After`; 5xx, timeouts and network errors back off exponentially with full jitter; any other 4xx fails. Five attempts. | It never retries what cannot succeed, jitter spreads the retries, and the delay lives in the row, so backoff survives a restart. |
 | [15](#15-campaign-state-machine-idempotent-approval-content-version) | State machine and approval | A conditional UPDATE for every transition. Approval and message insert are one transaction. Approve and save carry `content_version`. | The database decides the winner of a race, and what was approved is what was previewed. |
 | [19](#19-backend-language-layout-and-dependencies) | Language, layout, dependencies | Go, with packages by domain under `internal/` and one `cmd/` directory per binary. Standard library first, `pgx` with plain SQL, no ORM. | Goroutines fit a rate-limited sender, the pure packages test without a database, and the SQL a reviewer wants to read stays visible. |
+| [20](#20-compose-topology) | Compose topology | Six services: `db`, `setup`, `api`, `worker`, `mockprovider`, `web`. One Go image. nginx serves the page, proxies `/api` and looks the API's address up per request. | One command with no `.env`, one origin so no CORS, and a rebuilt API is reached without restarting nginx. |
 | [21](#21-frontend-contract-first-design-handoff-review-gate) | Frontend | API contract and design brief first, then a Claude Design handoff that is reviewed before any Vue code. The UI is a projection of the server-side campaign status. | A design made against real fields and real states needs no rework, and a refresh restores the right screen. |
 | [22](#22-testing-strategy) | Testing strategy | Red-first on the six parts where a bug is costly. Spec tests come from a subagent that has seen no implementation and are locked by checksum. | An author who has not seen the implementation cannot write tests that mirror its bugs, and red-then-green commits show how AI output was verified. |
 
@@ -39,9 +40,8 @@ These have no full entry. One line of reasoning each.
 | 13 | Rate limiting | One `x/time/rate` limiter per channel, 100 per second, burst 1, in exactly one worker process. Every request waits on it, retries included. | A strict cap needs a burst of about one, and a single process keeps the limit exact without shared state. Scaling out means moving the bucket to shared storage. |
 | 14 | Consent enforcement | In backend SQL at materialization and again at send, never in the rule. Users without consent get a `skipped` row. | The rule cannot remove a filter it never contained, and the second check covers a revocation between approval and send. |
 | 16 | Rendering at send time | Each message is rendered at send, from the immutable approved content. | Queue rows stay narrow, materialization stays one set-based insert, and consent and length are re-checked against current user data. The exact text sent is not stored per message. |
-| 17 | Live updates and streaming transport | Generation is a POST read as a fetch stream. The dashboard is an `EventSource` fed by one aggregate query per second. | A side effect belongs to a POST: an `EventSource` reconnect would start a second paid Claude call. Snapshots are stateless, so a reconnect needs no replay. |
+| 17 | Live updates and streaming transport | Generation is a POST read as a fetch stream of newline-delimited JSON, one event per line. The dashboard is an `EventSource` fed by one aggregate query per second. | A side effect belongs to a POST: an `EventSource` reconnect would start a second paid Claude call. A line per event needs one `JSON.parse` on the client. Snapshots are stateless, so a reconnect needs no replay. |
 | 18 | Data model, migrations, seed | goose, run by the one-shot `setup` service. A deterministic SQL seed of about 5,000 users with events dated relative to `now()`. Constraints carry as many invariants as the database can express. | Relative dates keep "the last 30 days" meaningful whenever the reviewer runs it, and a constraint cannot be forgotten by a code path. |
-| 20 | Compose topology | Six services: `db`, `setup`, `api`, `worker`, `mockprovider`, `web`. One Go image, nginx serving the SPA and proxying `/api`, and the key passed as `${ANTHROPIC_API_KEY:-}`. | `api` and `worker` wait for a healthy `db` and a completed `setup`, one origin means no CORS, and `env_file` would fail without a `.env`, which is the reviewer's situation. |
 | 23 | Scheduled sending | Optional (item 17). `send_at` on approval sets the initial `next_attempt_at`. | The queue already refuses to claim a row before its time, so scheduling needs no new component. It leaves out cancelling a scheduled campaign and recipient time zones. |
 | 24 | Content in the recipient's language | Designed, not built. `users.language`; the primary variant comes from the brief and the others are localized from it by the same content call, each with its own validation loop; approval needs every variant valid; the worker picks by language and falls back to the primary. | It widens the schema, the content call, the validator, the preview and the worker, and a solid core flow came first. Still open: approving text the marketer cannot read, right-to-left scripts, SMS length in non-Latin scripts. |
 | 25 | Out of scope and known limitations | One running list in [docs/PLAN.md](docs/PLAN.md) under "Deferred and out of scope", repeated in the README at submission. The main items: no authentication, no A/B variants, no frequency capping across campaigns, SMS length in code points, one worker process, a provider that honours idempotency keys. | The case prefers a solid core flow and asks for what was left out to be listed. |
@@ -360,7 +360,54 @@ An interface exists only where there are two implementations.
 
 **Cost, and when to revisit.** Some hand-written row scanning.
 
-**Status:** planned. **Evidence.** To fill.
+**Status:** implemented for the skeleton in item 1. Later items add the remaining packages. **Evidence.** Commit `6d1914c`: `go.mod` requires only `pgx` and `goose`, the routes are `net/http` patterns in `internal/httpapi/httpapi.go`, and the SQL sits in `internal/campaign` and `internal/sender`.
+
+## 20. Compose topology
+
+**Context.** The reviewer runs one command, with no `.env`. The page, the API and its two streams share one origin.
+
+**Options, for reaching the API from nginx.**
+
+- The host name written into `proxy_pass`. nginx resolves it once, at start.
+- Compose `depends_on` with `restart: true`, so nginx restarts when the API is updated.
+- A `resolver` and a variable in `proxy_pass`, so nginx asks Docker's DNS per request.
+
+**Decision.** Six services: `db`, `setup`, `api`, `worker`, `mockprovider`, `web`.
+
+- One image holds the four Go binaries, and each service picks its command. It runs as `nobody`.
+- `setup` runs once and exits. `api` and `worker` wait for a healthy `db` and a completed `setup`.
+- The `db` healthcheck is `pg_isready` over TCP.
+- nginx serves the page with history fallback. It proxies `/api/` with the prefix stripped, `proxy_buffering off`, and the API's address looked up per request.
+- Only the web port is published, on `127.0.0.1`.
+- The key is passed as `${ANTHROPIC_API_KEY:-}`.
+- `make test` runs two more Compose services, built from the build stages of the two images and kept out of `up` by a profile.
+
+**Why.**
+
+- One origin means no CORS. `env_file` would fail without a `.env`, which is the reviewer's situation.
+- During first-time init the Postgres image runs a temporary server that listens on its socket only. A socket healthcheck can pass before the real server accepts connections.
+- A rebuilt API container can come back on another address. Of the three options, only the resolver covered every way the container was replaced.
+- The app has no login, so it does not listen on the network.
+
+**Cost, and when to revisit.** The resolver address `127.0.0.11` is Docker's, so another container runtime needs another value. A reviewer who runs Docker on a remote machine has to change the port binding.
+
+**Status:** implemented in item 1. **Evidence.** Commits `6d1914c` and `92408e8`.
+
+- Clean clone of `6d1914c` with no `.env`: `docker compose up --build` came up, the flow ran to 40 of 40 messages sent, and `make test` passed.
+- Stale address: after the API container moved from `192.168.97.4` to `.5`, nginx answered 502 and logged `connect() failed ... upstream: "http://192.168.97.4:8080/health"`. With `restart: true`, nginx restarted when a rebuild replaced the API, but not when the API container was removed and created again, which gave 502 again. With the resolver, the same move gave 200 on every request.
+- Buffering, measured on the content stream through nginx 1.30.8. The API writes 72 lines, 40 ms apart.
+
+  | `proxy_buffering` | Upstream HTTP | First line arrives | Last line arrives |
+  |---|---|---|---|
+  | on | 1.0 | 3.12 s | 3.12 s |
+  | off | 1.0 | 0.00 s | 3.07 s |
+  | on | 1.1 | 0.00 s | 3.06 s |
+  | off | 1.1 | 0.00 s | 3.07 s |
+  | on | not set | 0.00 s | 3.03 s |
+
+  Buffering held the stream back only with HTTP/1.0 to the upstream, and this nginx behaves like 1.1 when the version is not set. So the directive changes nothing today. It stays because it makes the streams independent of that default.
+- Healthcheck: `docker-entrypoint.sh` in `postgres:18-alpine` starts the temporary server with `listen_addresses=''` (line 297). The failure itself was not reproduced.
+- `setup` logged `users_seeded=20` on the first start and `users_seeded=0` on the next.
 
 ## 21. Frontend: contract first, design handoff, review gate
 
@@ -382,7 +429,7 @@ An interface exists only where there are two implementations.
 
 **Cost, and when to revisit.** The frontend starts later. The skeleton's bare page is the fallback if the handoff is late.
 
-**Status:** planned. **Evidence.** To fill: the review verdict and its reasons.
+**Status:** planned. The skeleton's bare page (item 1) already follows the projection rule. **Evidence.** To fill: the review verdict and its reasons. From item 1 (`6d1914c`, `92408e8`): in the browser, a refresh at every step restored that step. The two routes are read from `location.pathname` with no router library, and item 14 decides whether the design needs one.
 
 ## 22. Testing strategy
 
@@ -411,4 +458,4 @@ Supporting choices:
 
 **Cost, and when to revisit.** A spec test can be wrong; the fix is a separate, approved commit. The lock is tamper-evident, not tamper-proof.
 
-**Status:** planned. **Evidence.** To fill: the red and green commits per part.
+**Status:** planned. **Evidence.** To fill: the red and green commits per part. From item 1 (`6d1914c`): `make test` runs the Go and Vitest suites in containers. A decoding bug planted in `web/src/api.ts` made it exit 1, and it passed again once the bug was removed.

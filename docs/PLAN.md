@@ -19,7 +19,7 @@ Due on the night of Fri 4 Dec 2026 (case shared 27 Nov, 7 days). That is the off
 
 | # | Item | TDD | Size | Status |
 |---|---|---|---|---|
-| 1 | Walking skeleton | no | L | todo |
+| 1 | Walking skeleton | no | L | done |
 | 2 | Schema, migrations, seed | no | M | todo |
 | 3 | API contract and design brief | no | M | todo |
 | 4 | Verification rails: spec-test lock, hook, CI | no | S | todo |
@@ -141,6 +141,7 @@ Ordinary tests, in `*_test.go` files without `_spec`, can be added or changed at
 - The database rejects a second (campaign, user, channel) row, an unknown status, and a duplicate email or phone.
 - Running `setup` twice changes nothing.
 - The example-brief cohort is not empty.
+- The skeleton's status changes, which item 1 could only check by hand: a repeated audience or approve call answers 409 and adds no rows. Item 9 replaces this test with its spec tests.
 
 **Done when.** `make reset && make up` yields a seeded database, and `make test` runs unit and integration tests.
 

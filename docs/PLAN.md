@@ -21,7 +21,7 @@ Due on the night of Fri 4 Dec 2026 (case shared 27 Nov, 7 days). That is the off
 |---|---|---|---|---|
 | 1 | Walking skeleton | no | L | done |
 | 2 | Schema, migrations, seed | no | M | done |
-| 3 | API contract and design brief | no | M | todo |
+| 3 | API contract and design brief | no | M | done |
 | 4 | Verification rails: spec-test lock, hook, CI | no | S | todo |
 | 5 | Segment rule and audience | yes | M | todo |
 | 6 | LLM layer and validation loop | yes | L | todo |
@@ -203,6 +203,8 @@ Docs only. If this item finishes before item 1, the skeleton follows the contrac
 
 Item 7 builds it, column included, since it owns the endpoint and regeneration.
 
+**Outcome.** The screens were agreed one at a time before either document was written; the reasons are in `DECISIONS.md` rows 28 to 34. Where that changed a later item, the item's text below was changed with it. `docs/API.md` ends with the list of differences from the skeleton and the item that applies each. Three things differ from the lists above: there is no `thinking` event, a rule that matches nobody does not cancel the campaign, and scheduled sending is in neither document.
+
 **After this item.** You run the Claude Design session. Its share link goes into `ai-sessions/`. The handoff goes into `design/` as delivered.
 
 ### 4. Verification rails: spec-test lock, hook, CI
@@ -246,8 +248,9 @@ Item 7 builds it, column included, since it owns the endpoint and regeneration.
   - `Describe` returns readable text for the UI.
   - `Schema` returns the JSON Schema for Claude, generated from the catalog.
 - Enum values such as cities are checked against the values present in the database.
-- Audience query: the count per channel after consent, and five sample users. It runs in a read-only transaction with a statement timeout.
-- `POST /campaigns/{id}/audience` stores the validated rule and moves the campaign from `draft` to `audience_ready`. It can be called again in either status, optionally with an edited brief. Until item 6 it uses a canned rule.
+- Audience query: the count per channel after consent, and five sample users. It runs in a read-only transaction with a statement timeout. Until approval it runs on every response that carries the campaign; nothing is stored.
+- `POST /campaigns/{id}/audience` stores the validated rule and moves the campaign from `draft` to `audience_ready`. It can be called again from `draft`, `audience_ready` and `content_ready`, optionally with an edited brief. From `content_ready` it discards the content. On an error nothing is saved. Until item 6 it uses a canned rule.
+- The error envelope and the problem shape from `docs/API.md` replace the skeleton's `{"error": "text"}`.
 
 **Spec tests.**
 
@@ -283,7 +286,7 @@ Record the findings in `DECISIONS.md` entry 2.
   - `Client` interface with two methods: generate a rule, stream content.
   - Claude adapter on the official Go SDK, with structured outputs and typed errors for transport failure, refusal and truncation.
   - Model and effort per call from env: `ANTHROPIC_MODEL_RULE`, `ANTHROPIC_MODEL_CONTENT`, `ANTHROPIC_EFFORT_RULE`, `ANTHROPIC_EFFORT_CONTENT`. Provisional default until item 8: `claude-sonnet-5-5` for both calls. The adapter never sends a `thinking` field; depth is set by effort only, so a model switched through env cannot cause a 400.
-  - Demo fake for no-key mode: plausible canned output with delays. A marker in the brief selects a scenario: invalid then valid, three failures, zero audience, unmapped warning.
+  - Demo fake for no-key mode: plausible canned output with delays. A marker in the brief selects a scenario: invalid then valid, three failures, zero audience, unmapped warning. `/health` lists the scenarios as a label and a ready-made brief, for the demo banner's menu.
   - Scripted fake for tests: returns exactly what the test queues.
 - Validation loop: call, parse, validate, retry with the validator's messages as feedback. After three attempts it returns a typed failure that lists the reasons. A truncated reply (`max_tokens`) counts as an attempt and is retried once with a larger `max_tokens` (start with double); a second truncation fails at once. Transport retries stay in the SDK and do not consume attempts.
 - The rule prompt is built from the segment catalog. The brief is passed as delimited data.
@@ -322,8 +325,10 @@ Record the findings in `DECISIONS.md` entry 2.
   - Email layout: a placeholder `html/template` file with the text passed as data. Item 15 replaces it with the layout from the handoff.
 - Incremental field extractor: turns the streamed JSON text into per-field deltas.
 - `POST /campaigns/{id}/content`, with an optional note for a regeneration. It streams the events defined in `docs/API.md`, stores the validated content, and moves the campaign from `audience_ready` to `content_ready`. It can be called again in `content_ready`.
-- The generation lease from item 3: one generation per campaign at a time, a second POST answers 409.
-- `PUT /campaigns/{id}/content` saves a manual edit, returns the validation result and increments `content_version`.
+- The generation lease from item 3: one generation per campaign at a time, a second POST answers 409. While it is live, deriving the audience and saving content answer 409 too.
+- `PUT /campaigns/{id}/content` saves a manual edit and increments `content_version`. An invalid edit is refused with every problem and nothing is saved. It is allowed in `audience_ready` too, so the last draft of a failed generation can be fixed by hand.
+- `POST /campaigns/{id}/content/check`: the same validation with nothing saved, for the editor's counters.
+- A campaign with nobody reachable answers 409 `audience_empty` on all three.
 - Email preview endpoint: the layout rendered with a sample user.
 - The longest first name comes from the campaign's audience.
 
@@ -384,16 +389,18 @@ Needs an API key. Never part of `make test`. Use the eval guide in the `claude-a
 
 - `POST /campaigns/{id}/approve` carries `content_version`.
 - One transaction:
-  1. A conditional UPDATE from `content_ready` to `sending`, with the version check.
+  1. A conditional UPDATE from `content_ready` to `sending`, with the version check. It sets `approved_at`.
   2. `INSERT … SELECT` from the compiled rule for both channels, as `pending` or `skipped` by consent, with `ON CONFLICT DO NOTHING`.
-- The first call and any repeat return the same 200 body.
+- If no `pending` row would be inserted, the transaction rolls back and the answer is 409 `audience_empty`.
+- The first call and any repeat return 200 with the campaign. `status` and `delivery` move as sending progresses, so repeats are the same campaign, not the same bytes.
+- From approval on, the campaign's `audience` is read from its message rows.
 - A stale version or a wrong state returns 409 with the current state.
 - Rule and content are immutable from `sending` onward.
 - `POST /campaigns/{id}/cancel` moves `draft`, `audience_ready` or `content_ready` to `cancelled` with the same conditional UPDATE. It is refused from `sending` onward.
 
 **Spec tests, integration through HTTP.**
 
-- Twenty concurrent approvals: one transition, a row count equal to audience times channels, identical responses.
+- Twenty concurrent approvals: one transition, a row count equal to audience times channels, and every response a 200 for the same campaign and `content_version`.
 - Concurrent approve and cancel: exactly one wins, and the other gets 409.
 - A stale version returns 409 and creates no rows.
 - Approval from `draft` or `audience_ready` returns 409.
@@ -448,7 +455,8 @@ Needs an API key. Never part of `make test`. Use the eval guide in the `claude-a
   5. POST with `Idempotency-Key` set to the message id and a client timeout (start with 5 s).
 - Finalize is fenced by `attempts`. A retry writes `next_attempt_at = now() + delay`.
 - Reaper: `sending` rows with a stale `locked_at` go back to `retry`. The threshold (start with 30 s) stays well above the client timeout.
-- The campaign moves to `completed` when no open rows remain.
+- The campaign moves to `completed` when no open rows remain, and `completed_at` is set.
+- A failed row stores its reason in `last_error` as one of the codes in `docs/API.md`: `rejected`, `gave_up`, `too_long`.
 - Graceful shutdown on SIGTERM.
 - One worker process. One limiter per channel from `x/time/rate`: 100 per second, burst 1.
 
@@ -476,6 +484,7 @@ Needs an API key. Never part of `make test`. Use the eval guide in the `claude-a
 **Build.**
 
 - `GET /campaigns/{id}/events`: one snapshot per second from a single GROUP BY query, in the shape defined in `docs/API.md`. The stream ends when the campaign completes.
+- The same `delivery` object on `GET /campaigns/{id}`, and its three totals on each row of the list, which becomes summaries of the newest 50.
 - `/metrics` in Prometheus format on api and worker:
   - LLM calls by purpose and outcome, validation failures by reason, LLM latency
   - send attempts by channel and result, retries, queue depth, send latency
@@ -558,6 +567,8 @@ Record the verdict and the reasons in `DECISIONS.md` entry 21.
 
 **Not in this item.** Cancelling a scheduled campaign, and recipient time zones.
 
+**Note from item 3.** Scheduling is in neither the design nor the contract. Building this item adds one date field to the approval dialog, styled by hand, and changes `docs/API.md` then.
+
 ### 18. Submission (mandatory)
 
 Starts no later than the last morning, whatever state item 17 is in.
@@ -565,7 +576,7 @@ Starts no later than the last morning, whatever state item 17 is in.
 - **README:** the one command, a short five-minute tour for reviewers (what to run, what to click, what to look at), an architecture summary with the diagrams, how to run tests and evals, the LLM modes and the demo-fake scenarios, and the known limitations: what was cut (from the list below) and the `/ponytail-debt` ledger of `shortcut:` comments.
 - **`DECISIONS.md`:** every entry and table row complete, with concrete evidence, including what changed during implementation.
 - **`ai-sessions/`:** every Claude Code session exported, the Claude Design share link, and an index in order. Keys and personal data are removed. Other AI tools are named.
-- **Diagrams:** updated for two changes. There is no `approved` state, and content generation is a POST, not a GET.
+- **Diagrams:** updated for four changes. There is no `approved` state. Content generation is a POST, not a GET. A rule that matches nobody keeps the campaign editable and does not cancel it. Editing the brief leads from `content_ready` back to `audience_ready`.
 - **Clean-clone check** with no `.env`: `docker compose up`, the whole flow, `make test`.
 
 ## Suggested pace
@@ -601,3 +612,11 @@ Sessions add to this list. Item 18 copies it into the README.
 - Delivery receipts from the provider after acceptance.
 - An LLM judge for tone in the evals.
 - More than one email layout, and MJML.
+- Campaign names. The brief is the title.
+- Search, filters and paging in the campaign list. It shows the newest 50.
+- Editing the audience's conditions directly. The brief is the only input.
+- Regenerating one channel alone, and a history of earlier versions.
+- A "preview as" switch between sample people.
+- A list of the people whose message failed, and a button to send to them again.
+- A throughput chart on the dashboard.
+- A hint on the dashboard when the worker is not running.

@@ -20,7 +20,7 @@ Due on the night of Fri 4 Dec 2026 (case shared 27 Nov, 7 days). That is the off
 | # | Item | TDD | Size | Status |
 |---|---|---|---|---|
 | 1 | Walking skeleton | no | L | done |
-| 2 | Schema, migrations, seed | no | M | todo |
+| 2 | Schema, migrations, seed | no | M | done |
 | 3 | API contract and design brief | no | M | todo |
 | 4 | Verification rails: spec-test lock, hook, CI | no | S | todo |
 | 5 | Segment rule and audience | yes | M | todo |
@@ -193,6 +193,16 @@ Docs only. If this item finishes before item 1, the skeleton follows the contrac
 - Every state in the flow diagram appears in both documents.
 - The contract and the skeleton's routes agree, or the differences are listed.
 
+**Decided: concurrent generation uses a lease.** `POST /campaigns/{id}/content` checks the status, streams, and saves only at the end, so two tabs or a double click could each start a paid Claude call, and the slower one would fail its save or overwrite the other. A `generating` status was considered and rejected: it is a lock dressed as a business state, and a crashed or abandoned stream would leave the campaign stuck there. A lease is a lock with a timer. `docs/API.md` writes it down:
+
+- A `generating_until` column, taken by a conditional UPDATE (`WHERE status IN ('audience_ready', 'content_ready') AND (generating_until IS NULL OR generating_until < now())`, database clock). The same claim pattern as `messages.locked_at`.
+- Released on success, on failure and when the client disconnects. After a crash it expires on its own.
+- The save is fenced by the lease, so a stale stream cannot overwrite a newer one.
+- The campaign resource exposes `generating: true` while a lease is live. The status table does not change.
+- A second POST while one runs gets 409 with the current campaign, and the UI shows "generating in another tab".
+
+Item 7 builds it, column included, since it owns the endpoint and regeneration.
+
 **After this item.** You run the Claude Design session. Its share link goes into `ai-sessions/`. The handoff goes into `design/` as delivered.
 
 ### 4. Verification rails: spec-test lock, hook, CI
@@ -312,6 +322,7 @@ Record the findings in `DECISIONS.md` entry 2.
   - Email layout: a placeholder `html/template` file with the text passed as data. Item 15 replaces it with the layout from the handoff.
 - Incremental field extractor: turns the streamed JSON text into per-field deltas.
 - `POST /campaigns/{id}/content`, with an optional note for a regeneration. It streams the events defined in `docs/API.md`, stores the validated content, and moves the campaign from `audience_ready` to `content_ready`. It can be called again in `content_ready`.
+- The generation lease from item 3: one generation per campaign at a time, a second POST answers 409.
 - `PUT /campaigns/{id}/content` saves a manual edit, returns the validation result and increments `content_version`.
 - Email preview endpoint: the layout rendered with a sample user.
 - The longest first name comes from the campaign's audience.
@@ -328,6 +339,7 @@ Record the findings in `DECISIONS.md` entry 2.
 
 - Generation streams field by field.
 - An over-length draft causes a visible retry and ends valid or as a clear error.
+- A second generation started while one runs answers 409, and a lease left by a killed stream expires.
 - Saving 161 characters is rejected by the server.
 - The spec tests are green.
 

@@ -1,25 +1,58 @@
 -- +goose Up
--- Skeleton schema: only what work item 1 uses. Item 2 replaces it in place.
+-- The whole data model. Until submission this file is edited in place and the database recreated with `make reset`.
+-- Constraints carry every invariant the database can express, so no code path can forget one.
+
 CREATE TABLE users (
-    id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    first_name text NOT NULL,
-    email      text NOT NULL,
-    phone      text NOT NULL
+    id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    first_name    text NOT NULL,
+    email         text NOT NULL UNIQUE,
+    phone         text NOT NULL UNIQUE,
+    city          text NOT NULL,
+    sms_consent   boolean NOT NULL,
+    email_consent boolean NOT NULL
 );
+
+CREATE TABLE events (
+    id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id     bigint NOT NULL REFERENCES users (id),
+    type        text NOT NULL CHECK (type IN ('product_view', 'add_to_cart', 'purchase')),
+    occurred_at timestamptz NOT NULL
+);
+-- Serves the rule compiler's EXISTS (user, type, within N days).
+CREATE INDEX events_user_type_time ON events (user_id, type, occurred_at);
 
 CREATE TABLE campaigns (
-    id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    brief      text NOT NULL,
-    status     text NOT NULL DEFAULT 'draft',
-    content    jsonb,
-    created_at timestamptz NOT NULL DEFAULT now()
+    id              bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    brief           text NOT NULL,
+    status          text NOT NULL DEFAULT 'draft'
+                    CHECK (status IN ('draft', 'audience_ready', 'content_ready', 'sending', 'completed', 'cancelled')),
+    rule            jsonb,
+    content         jsonb, -- one variant: sms, email_subject, email_body
+    content_version integer NOT NULL DEFAULT 0,
+    created_at      timestamptz NOT NULL DEFAULT now(),
+    updated_at      timestamptz NOT NULL DEFAULT now(),
+    -- Past draft a campaign has an audience, and past audience_ready it has content. Cancelled keeps whatever it had.
+    CHECK (status IN ('draft', 'cancelled') OR rule IS NOT NULL),
+    CHECK (status IN ('draft', 'audience_ready', 'cancelled') OR content IS NOT NULL)
 );
 
+-- The send queue: one row per (campaign, user, channel) is both the job and its delivery status.
 CREATE TABLE messages (
-    id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    campaign_id bigint NOT NULL REFERENCES campaigns (id),
-    user_id     bigint NOT NULL REFERENCES users (id),
-    channel     text NOT NULL,
-    status      text NOT NULL DEFAULT 'pending',
-    UNIQUE (campaign_id, user_id, channel)
+    id              bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    campaign_id     bigint NOT NULL REFERENCES campaigns (id),
+    user_id         bigint NOT NULL REFERENCES users (id),
+    channel         text NOT NULL CHECK (channel IN ('sms', 'email')),
+    status          text NOT NULL DEFAULT 'pending'
+                    CHECK (status IN ('pending', 'sending', 'retry', 'sent', 'failed', 'skipped')),
+    attempts        integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    next_attempt_at timestamptz NOT NULL DEFAULT now(), -- database clock, never the worker's
+    locked_at       timestamptz,
+    last_error      text,
+    sent_at         timestamptz,
+    UNIQUE (campaign_id, user_id, channel),
+    CHECK ((status = 'sent') = (sent_at IS NOT NULL))
 );
+-- The worker claims from here: only rows still waiting, oldest due first.
+CREATE INDEX messages_claimable ON messages (channel, next_attempt_at) WHERE status IN ('pending', 'retry');
+-- The dashboard counts by (campaign, channel, status).
+CREATE INDEX messages_dashboard ON messages (campaign_id, channel, status);

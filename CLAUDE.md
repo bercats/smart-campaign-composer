@@ -24,6 +24,8 @@ make eval         # needs ANTHROPIC_API_KEY; never part of make test
 
 Fast loop for a pure package on the host: `go test ./internal/segment/...`
 
+Integration tests need `-tags integration` and `TEST_DATABASE_URL` pointing at a database whose name ends in `test`; the harness drops its schema. `make test` starts one.
+
 Configuration is env only; see `.env.example`. Nothing requires a `.env` file.
 
 ## Directory map
@@ -40,7 +42,7 @@ internal/campaign       state machine, approval, materialization
 internal/sender         retry policy (no I/O), claim and finalize SQL, limiter, provider client
 internal/mockprovider   handlers, failure injection, delivery ledger; mountable in tests
 internal/httpapi        routes, handlers, streams, health, metrics
-internal/db             pool, test harness
+internal/db             migrations runner; test harness (build tag integration)
 migrations/             goose SQL files, embedded
 web/                    Vue 3 + Vite + TypeScript
 design/                 Claude Design handoff, as delivered

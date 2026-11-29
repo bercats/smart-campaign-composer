@@ -62,15 +62,18 @@ func List(ctx context.Context, db *pgxpool.Pool) ([]Campaign, error) {
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Campaign])
 }
 
-// DeriveAudience moves a draft to audience_ready. The skeleton has no rule to store yet.
+// DeriveAudience moves a draft to audience_ready.
+// shortcut: stores an empty placeholder rule that matches everyone; item 5 stores the derived rule.
 func DeriveAudience(ctx context.Context, db *pgxpool.Pool, id int64) error {
-	return transition(ctx, db, `UPDATE campaigns SET status = 'audience_ready' WHERE id = $1 AND status = 'draft'`, id)
+	return transition(ctx, db,
+		`UPDATE campaigns SET rule = '{"conditions": []}', status = 'audience_ready', updated_at = now()
+		 WHERE id = $1 AND status = 'draft'`, id)
 }
 
 // SaveContent stores generated content and moves audience_ready to content_ready.
 func SaveContent(ctx context.Context, db *pgxpool.Pool, id int64, content Content) error {
 	return transition(ctx, db,
-		`UPDATE campaigns SET content = $2, status = 'content_ready' WHERE id = $1 AND status = 'audience_ready'`,
+		`UPDATE campaigns SET content = $2, status = 'content_ready', updated_at = now() WHERE id = $1 AND status = 'audience_ready'`,
 		id, content)
 }
 
@@ -78,7 +81,7 @@ func SaveContent(ctx context.Context, db *pgxpool.Pool, id int64, content Conten
 // Both happen in one transaction, so a campaign is never sending without its messages.
 func Approve(ctx context.Context, db *pgxpool.Pool, id int64) error {
 	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		err := transition(ctx, tx, `UPDATE campaigns SET status = 'sending' WHERE id = $1 AND status = 'content_ready'`, id)
+		err := transition(ctx, tx, `UPDATE campaigns SET status = 'sending', updated_at = now() WHERE id = $1 AND status = 'content_ready'`, id)
 		if err != nil {
 			return err
 		}

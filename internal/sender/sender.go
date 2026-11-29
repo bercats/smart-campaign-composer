@@ -56,12 +56,12 @@ func sendBatch(ctx context.Context, db *pgxpool.Pool, providerURL string) error 
 			slog.Error("send", "message", m.ID, "err", err) // the row stays pending and is picked up again
 			continue
 		}
-		if _, err := db.Exec(ctx, `UPDATE messages SET status = 'sent' WHERE id = $1`, m.ID); err != nil {
+		if _, err := db.Exec(ctx, `UPDATE messages SET status = 'sent', sent_at = now() WHERE id = $1`, m.ID); err != nil {
 			return err
 		}
 	}
 	_, err = db.Exec(ctx, `
-		UPDATE campaigns c SET status = 'completed'
+		UPDATE campaigns c SET status = 'completed', updated_at = now()
 		WHERE c.status = 'sending'
 		  AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.campaign_id = c.id AND m.status = 'pending')`)
 	return err

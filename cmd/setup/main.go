@@ -1,4 +1,4 @@
-// Command setup runs once before the other services: it applies the migrations and seeds the users.
+// Command setup runs once before the other services: it applies the migrations and seeds an empty database.
 package main
 
 import (
@@ -9,41 +9,42 @@ import (
 	"os"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
-	"github.com/pressly/goose/v3"
 
-	"github.com/bercats/smart-campaign-composer/migrations"
+	"github.com/bercats/smart-campaign-composer/internal/db"
 )
 
 //go:embed seed.sql
 var seedSQL string
 
 func main() {
-	if err := run(context.Background()); err != nil {
+	if err := run(context.Background(), os.Getenv("DATABASE_URL")); err != nil {
 		slog.Error("setup failed", "err", err)
 		os.Exit(1)
 	}
 }
 
-func run(ctx context.Context) error {
-	db, err := sql.Open("pgx", os.Getenv("DATABASE_URL"))
+// run migrates, then seeds only if there are no users yet, so it is safe on every start.
+func run(ctx context.Context, url string) error {
+	conn, err := sql.Open("pgx", url)
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	defer conn.Close()
 
-	provider, err := goose.NewProvider(goose.DialectPostgres, db, migrations.FS)
-	if err != nil {
+	if err := db.Migrate(ctx, conn); err != nil {
 		return err
 	}
-	if _, err := provider.Up(ctx); err != nil {
+	var seeded bool
+	if err := conn.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM users)`).Scan(&seeded); err != nil {
 		return err
 	}
-
-	seeded, err := db.ExecContext(ctx, seedSQL)
-	if err != nil {
+	if seeded {
+		slog.Info("setup done, users already seeded")
+		return nil
+	}
+	if _, err := conn.ExecContext(ctx, seedSQL); err != nil {
 		return err
 	}
-	users, _ := seeded.RowsAffected()
-	slog.Info("setup done", "users_seeded", users)
+	slog.Info("setup done, users seeded")
 	return nil
 }

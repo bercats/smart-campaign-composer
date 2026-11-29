@@ -16,7 +16,8 @@ reset:
 logs:
 	docker compose logs --follow
 
-# Go and Vitest tests, in containers: the host needs only Docker and make.
+# Go unit and integration tests, then Vitest, in containers: the host needs only Docker and make.
+# test-db is removed even when the Go tests fail.
 test:
-	docker compose run --rm --build go-test
+	docker compose run --rm --build go-test; status=$$?; docker compose rm --stop --force test-db; exit $$status
 	docker compose run --rm --build web-test

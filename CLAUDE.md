@@ -16,7 +16,7 @@ make up           # docker compose up --build; app on http://localhost:8080
 make down         # stop
 make reset        # stop and drop the database volume; the next up re-seeds
 make logs         # follow all services
-make test         # everything, in containers: verify-spec, Go unit + integration, Vitest
+make test         # everything: verify-spec on the host, then Go unit + integration and Vitest in containers
 make spec-lock    # human only: record checksums of spec tests at the red commit
 make verify-spec  # fail if a locked spec test changed
 make eval         # needs ANTHROPIC_API_KEY; never part of make test
@@ -27,6 +27,8 @@ Fast loop for a pure package on the host: `go test ./internal/segment/...`
 Integration tests need `-tags integration` and `TEST_DATABASE_URL` pointing at a database whose name ends in `test`; the harness drops its schema. `make test` starts one.
 
 Configuration is env only; see `.env.example`. Nothing requires a `.env` file.
+
+The spec guard is a Claude Code hook on Edit and Write, `.claude/hooks/spec_guard.py`. It needs `python3` on the host and fails closed: if it cannot run, every Edit and Write is refused. Its tests: `python3 .claude/hooks/spec_guard_test.py`. `make verify-spec` needs `shasum` or `sha256sum`, which macOS and Linux ship.
 
 ## Directory map
 
@@ -48,6 +50,8 @@ web/                    Vue 3 + Vite + TypeScript
 design/                 Claude Design handoff, as delivered
 docs/                   case, plan, API contract, design brief, diagrams, evals
 ai-sessions/            exported sessions
+.claude/                settings with the spec guard hook, hooks/, agents/spec-writer.md
+.github/workflows/      CI: make test on push and on pull requests
 ```
 
 ## Invariants

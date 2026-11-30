@@ -22,7 +22,7 @@ Due on the night of Fri 4 Dec 2026 (case shared 27 Nov, 7 days). That is the off
 | 1 | Walking skeleton | no | L | done |
 | 2 | Schema, migrations, seed | no | M | done |
 | 3 | API contract and design brief | no | M | done |
-| 4 | Verification rails: spec-test lock, hook, CI | no | S | todo |
+| 4 | Verification rails: spec-test lock, hook, CI | no | S | in progress |
 | 5 | Segment rule and audience | yes | M | todo |
 | 6 | LLM layer and validation loop | yes | L | todo |
 | 7 | Content: validator, generation, editing | yes | L | todo |

@@ -20,4 +20,4 @@ Then open http://localhost:8080. It needs Docker only: no API key and no `.env`.
 make test
 ```
 
-The tests run in containers, so the host needs only Docker and make.
+The tests run in containers, so the host needs only Docker, make and the checksum tool it already has (`shasum` or `sha256sum`).

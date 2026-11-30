@@ -2,7 +2,9 @@ package llm
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 
 	"github.com/bercats/smart-campaign-composer/internal/segment"
 )
@@ -30,9 +32,9 @@ type Failed struct {
 	Attempts [][]error
 }
 
-func (f *Failed) Error() string { return "llm: no reply was accepted" }
-
-var errNotImplemented = errors.New("llm: not implemented")
+func (f *Failed) Error() string {
+	return fmt.Sprintf("llm: no reply was accepted in %d attempts", len(f.Attempts))
+}
 
 // Rule asks c for a rule for the brief until segment.Validate accepts one, and returns that
 // rule.
@@ -70,5 +72,43 @@ var errNotImplemented = errors.New("llm: not implemented")
 // Rule looks at ctx before every call. When ctx is done, it returns the error of ctx without
 // calling c.
 func Rule(ctx context.Context, c Client, brief string, allowed segment.Values) (segment.Rule, error) {
-	return segment.Rule{}, errNotImplemented
+	req := RuleRequest{Brief: brief, Schema: segment.Schema(allowed), MaxTokens: MaxTokens}
+	failed := &Failed{}
+	for len(failed.Attempts) < MaxAttempts {
+		if err := ctx.Err(); err != nil {
+			return segment.Rule{}, err
+		}
+		text, err := c.GenerateRule(ctx, req)
+		if errors.Is(err, ErrTruncated) {
+			failed.Attempts = append(failed.Attempts, []error{err})
+			if req.MaxTokens > MaxTokens { // already doubled: this is the second reply cut off
+				break
+			}
+			req.MaxTokens = 2 * MaxTokens
+			continue
+		}
+		if err != nil {
+			return segment.Rule{}, err
+		}
+
+		var rule segment.Rule
+		var reasons []error
+		if json.Unmarshal([]byte(text), &rule) != nil {
+			// A sentence, like a Problem's Message: it is sent back to the model as it is.
+			reasons = []error{errors.New("The reply is not the JSON of a rule.")}
+		} else {
+			for _, p := range segment.Validate(rule, allowed) {
+				reasons = append(reasons, p)
+			}
+		}
+		if reasons == nil {
+			return rule, nil
+		}
+		failed.Attempts = append(failed.Attempts, reasons)
+		req.Rejected, req.Feedback = text, nil
+		for _, reason := range reasons {
+			req.Feedback = append(req.Feedback, reason.Error()) // a Problem's Error is its Message
+		}
+	}
+	return segment.Rule{}, failed
 }

@@ -71,7 +71,7 @@ Applies to six parts: segment validator and compiler, LLM validation loop, conte
 2. **Spec tests.** The `spec-writer` subagent (item 4) writes `*_spec_test.go`. It receives only the doc comments, the item's "Spec tests" list and the relevant lines of the case. It has seen no implementation.
 3. **Red.** You review the tests for coverage and correctness, run them, and see each one fail on an assertion. A compile error or a panic does not count.
 4. **Lock.** `make spec-lock`, then commit the tests and the lock alone, for example `test(segment): spec tests (red)`.
-5. **Green.** Implement without touching locked tests. If a locked test looks wrong, the agent stops and explains. You decide. A fix is its own commit with the reason in the message, followed by a new lock.
+5. **Green.** Implement without touching locked tests. If a locked test looks wrong, the agent stops and explains. You decide. A fix is its own commit with the reason in the message, followed by a new lock: you delete the test's line from `spec-tests.lock` by hand, then run `make spec-lock`, which refuses while a locked test differs from its checksum.
 6. **Verify.** `make test`, which runs `verify-spec` first. Commit, for example `feat(segment): compiler (green)`.
 
 Ordinary tests, in `*_test.go` files without `_spec`, can be added or changed at any time.
@@ -214,8 +214,8 @@ Item 7 builds it, column included, since it owns the endpoint and regeneration.
 **Build.**
 
 - `spec-tests.lock`: the SHA-256 of every locked `*_spec_test.go`.
-- `make spec-lock` adds or refreshes entries. You run it at the red commit.
-- `make verify-spec` fails if a locked file differs from its checksum. `make test` runs it first.
+- `make spec-lock` adds entries for new spec tests. It runs `verify-spec` first, so it refuses while a locked file differs from its checksum. You run it at the red commit.
+- `make verify-spec` fails if a locked file differs from its checksum, and names spec tests that are not locked yet without failing. `make test` runs it first.
 - A Claude Code hook (PreToolUse on Edit and Write) that refuses to modify the lock file or any spec test listed in it. Its message tells the agent to stop and ask. Spec tests not yet in the lock stay editable.
 - The `spec-writer` subagent definition, `.claude/agents/spec-writer.md`, for step 2 of the TDD protocol. It writes only `*_spec_test.go` files, from the doc comments, the item's "Spec tests" list and the relevant lines of the case. It repeats the testing override from `CLAUDE.md`, because Ponytail's rules are injected into subagents too: the "Spec tests" list is the scope, and Ponytail's one-small-test guidance does not apply.
 - CI on the repository host that runs `make test` on push and on pull requests.

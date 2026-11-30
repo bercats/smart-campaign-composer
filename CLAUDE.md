@@ -17,8 +17,8 @@ make down         # stop
 make reset        # stop and drop the database volume; the next up re-seeds
 make logs         # follow all services
 make test         # everything: verify-spec on the host, then Go unit + integration and Vitest in containers
-make spec-lock    # human only: record checksums of spec tests at the red commit
-make verify-spec  # fail if a locked spec test changed
+make spec-lock    # human only, at the red commit: lock new spec tests; refuses if a locked one changed
+make verify-spec  # fail if a locked spec test changed; name the ones not locked yet
 make eval         # needs ANTHROPIC_API_KEY; never part of make test
 ```
 
@@ -28,7 +28,7 @@ Integration tests need `-tags integration` and `TEST_DATABASE_URL` pointing at a
 
 Configuration is env only; see `.env.example`. Nothing requires a `.env` file.
 
-The spec guard is a Claude Code hook on Edit and Write, `.claude/hooks/spec_guard.py`. It needs `python3` on the host and fails closed: if it cannot run, every Edit and Write is refused. Its tests: `python3 .claude/hooks/spec_guard_test.py`. `make verify-spec` needs `shasum` or `sha256sum`, which macOS and Linux ship.
+The spec guard is a Claude Code hook on Edit and Write, `.claude/hooks/spec_guard.py`. It needs `python3` on the host and fails closed: if it cannot run, every Edit and Write is refused. Its tests, which also cover `make spec-lock` and `make verify-spec`: `python3 .claude/hooks/spec_guard_test.py`. `make verify-spec` needs `shasum` or `sha256sum`, which macOS and Linux ship.
 
 ## Directory map
 

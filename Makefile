@@ -21,14 +21,19 @@ logs:
 # a file that has just changed, and the check would pass on it.
 SHA256 := $(shell command -v shasum >/dev/null 2>&1 && echo shasum -a 256 || echo sha256sum)
 
-# Human only, at the red commit: record the checksum of every spec test (docs/PLAN.md, TDD protocol).
-spec-lock:
+# Human only, at the red commit: lock the new spec tests (docs/PLAN.md, TDD protocol). verify-spec
+# runs first, so a locked test that changed is never locked again in its changed form. After an
+# approved fix to a locked test, delete its line from spec-tests.lock by hand, then run this.
+spec-lock: verify-spec
 	find cmd internal -name '*_spec_test.go' | sort | xargs -r $(SHA256) > spec-tests.lock
 
 # Fail if a locked spec test changed or is gone. An empty lock passes; a missing lock does not.
+# Spec tests that are not in the lock yet are named, and do not fail the check.
 verify-spec:
 	@test -f spec-tests.lock || { echo "spec-tests.lock is missing"; exit 1; }
 	test ! -s spec-tests.lock || $(SHA256) -c spec-tests.lock
+	@find cmd internal -name '*_spec_test.go' | sort | while read -r f; do \
+		cut -c67- spec-tests.lock | grep -qxF "$$f" || echo "not locked yet: $$f"; done
 
 # verify-spec on the host, then Go unit and integration tests and Vitest in containers: the host
 # needs Docker, make and a checksum tool. test-db is removed even when the Go tests fail.

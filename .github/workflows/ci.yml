@@ -11,6 +11,6 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      # The hook guard is Python and runs on the host, outside the containers of make test.
+      # The hook guard and the lock targets are tested on the host, outside the containers of make test.
       - run: python3 .claude/hooks/spec_guard_test.py
       - run: make test

@@ -1,8 +1,8 @@
 # Session 08: verification rails (work item 4)
 
-It built work item 4: a checksum lock for spec tests with make spec-lock and make verify-spec, a Claude Code hook that refuses edits to locked files and fails closed, the spec-writer subagent with only the Write tool, and a GitHub Actions workflow. It proved each done-when in a throwaway copy of the tree with fresh headless sessions. On the way it found that a container read a stale copy of a just-changed file through a bind mount, so make verify-spec passed on a tampered test, and moved the checksum to the host. It ran /ponytail-review, fixed four of its five findings, and saw CI pass.
+It built work item 4: a checksum lock for spec tests with make spec-lock and make verify-spec, a Claude Code hook that refuses edits to locked files and fails closed, the spec-writer subagent with only the Write tool, and a GitHub Actions workflow. It proved each done-when in a throwaway copy of the tree with fresh headless sessions. On the way it found that a container read a stale copy of a just-changed file through a bind mount, so make verify-spec passed on a tampered test, and moved the checksum to the host. It ran /ponytail-review, fixed four of its five findings, and saw CI pass. After the merge, the human saw that make spec-lock rewrote the whole lock and would lock a changed test again. The session made spec-lock run verify-spec first, added a notice for spec tests that are not locked yet, and added two tests for both targets.
 
-Claude Code session, 30 Nov 2026 11:26 to 30 Nov 2026 11:48 UTC. Model `claude-fable-5-2`. 1 prompts, 57 tool calls.
+Claude Code session, 30 Nov 2026 11:26 to 30 Nov 2026 13:57 UTC. Model `claude-fable-5-2`. 2 prompts, 87 tool calls.
 
 How this file was made: the app's session export is a raw transcript, and [render.py](render.py) turned it into this page.
 
@@ -11,7 +11,7 @@ How this file was made: the app's session export is a raw transcript, and [rende
 - Long tool results and long edits are cut, and each cut is marked. The full changes are in the commits.
 - Home directory paths, the local user name, email addresses, keys and a few private words are replaced.
 
-The last steps (this export, its commit, the merge to main and the push of main) happened after this export.
+The last steps (this export, its commit, the push, the CI run and the merge to main of the follow-up) happened after this export.
 
 ---
 
@@ -1684,6 +1684,858 @@ fd7428a docs: item 4 done; rails proven, checksum moved to the host
 ba2109a chore: verification rails: spec-test lock, guard hook, spec-writer, CI (work item 4)
 ac2695f docs: export the design handoff review session to ai-sessions
        0
+````
+
+</details>
+
+**export_transcript** `{"session_id": "self"}`
+
+<details><summary>Result (1 lines)</summary>
+
+````text
+Exported this session's transcript "Work item 4 from PLAN.md" to ~/Downloads/session-export-1796039308520.zip (2 MB, 1767419 bytes). The zip holds the conversation transcript, its subagent transcripts and session metadata, not the app's logs; nothing was uploaded.
+````
+
+</details>
+
+**Bash**: See the render command the previous session used and the script's options
+
+````bash
+cd ~/projects/smart-campaign-composer/.claude/worktrees/plan-work-item-4-54ca6e
+sed -n '1320,1345p' ai-sessions/07-design-handoff-review.md | cut -c1-700
+echo "--- render.py options"; grep -n "add_argument" ai-sessions/render.py | cut -c1-200
+````
+
+<details><summary>Result (14 lines)</summary>
+
+````text
+34c2ceb docs: Claude Design handoff in design/ (work item 13)
+` ` ` `
+
+</details>
+
+**ToolSearch** `select:mcp__ccd_session_mgmt__export_transcript`
+--- render.py options
+315:    parser.add_argument("export", nargs="?")
+316:    parser.add_argument("output", nargs="?")
+317:    parser.add_argument("--title", default="Claude Code session")
+318:    parser.add_argument("--summary", default="", help="one paragraph on what the session did")
+319:    parser.add_argument("--note", default="", help="what the export does not contain, for example the final commit")
+320:    parser.add_argument("--redact", nargs="*", default=[], metavar="WORD", help="more private words to replace")
+321:    parser.add_argument("--selftest", action="store_true")
+````
+
+</details>
+
+**Bash**: Check how earlier session pages treat the account name and what the render script replaces
+
+````bash
+cd ~/projects/smart-campaign-composer/.claude/worktrees/plan-work-item-4-54ca6e
+echo "--- account name in earlier pages:"; grep -c "bercats" ai-sessions/0*.md
+echo "--- replacement markers used:"; grep -o -h "\[[a-z ]*\]" ai-sessions/07-design-handoff-review.md | sort | uniq -c | sort -rn | head -8
+grep -n "REDACT\|\[private\]\|\[email\]\|\[key\]\|~/" ai-sessions/render.py | head -14 | cut -c1-180
+python3 ai-sessions/render.py --selftest 2>&1 | tail -2
+````
+
+<details><summary>Result (14 lines)</summary>
+
+````text
+--- account name in earlier pages:
+ai-sessions/04-schema-seed.md:28
+ai-sessions/01-planning.md:18
+ai-sessions/02-tooling.md:7
+ai-sessions/03-walking-skeleton.md:18
+ai-sessions/07-design-handoff-review.md:0
+ai-sessions/06-claude-design-session.md:0
+ai-sessions/05-api-contract-design-brief.md:10
+--- replacement markers used:
+   9 [ ]
+   2 [k]
+   1 [key]
+293:    assert text == "cd ~/x; ls -l user; [email removed] noreply@anthropic.com [key removed]", text
+selftest ok
+````
+
+</details>
+
+**Bash**: Render the session export into a page and scan it for personal data
+
+````bash
+cd ~/projects/smart-campaign-composer/.claude/worktrees/plan-work-item-4-54ca6e
+python3 ai-sessions/render.py ~/Downloads/session-export-1796039308520.zip ai-sessions/08-verification-rails.md \
+  --title "Session 08: verification rails (work item 4)" \
+  --summary "It built work item 4: a checksum lock for spec tests with make spec-lock and make verify-spec, a Claude Code hook that refuses edits to locked files and fails closed, the spec-writer subagent with only the Write tool, and a GitHub Actions workflow. It proved each done-when in a throwaway copy of the tree with fresh headless sessions. On the way it found that a container read a stale copy of a just-changed file through a bind mount, so make verify-spec passed on a tampered test, and moved the checksum to the host. It ran /ponytail-review, fixed four of its five findings, and saw CI pass." \
+  --note "The last steps (this export, its commit, the merge to main and the push of main) happened after this export." 2>&1 | tail -3
+F=ai-sessions/08-verification-rails.md
+wc -lc "$F"; sed -n '1,16p' "$F" | cut -c1-300
+echo "=== private data scan"
+echo "user name:      $(grep -c -i 'user' "$F")"
+echo "home path:      $(grep -c '/Users/' "$F")"
+echo "email-like:     $(grep -o -E '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' "$F" | sort -u | tr '\n' ' ')"
+echo "git user name:  $(grep -c -i '[redacted]\|[redacted]' "$F")"
+echo "token-like:     $(grep -c -E 'gh[pousr]_[A-Za-z0-9]{20,}|sk-ant-[A-Za-z0-9-]{10,}|
+… (cut; 15 lines in total)
+````
+
+<details><summary>Result (26 lines)</summary>
+
+````text
+wrote ai-sessions/08-verification-rails.md: 1689 lines; replaced {'home paths': 49, 'user name': 58, 'emails': 0, 'keys': 0}
+    1689   84487 ai-sessions/08-verification-rails.md
+# Session 08: verification rails (work item 4)
+
+It built work item 4: a checksum lock for spec tests with make spec-lock and make verify-spec, a Claude Code hook that refuses edits to locked files and fails closed, the spec-writer subagent with only the Write tool, and a GitHub Actions workflow. It proved each done-when in a throwaway copy of the
+
+Claude Code session, 30 Nov 2026 11:26 to 30 Nov 2026 11:48 UTC. Model `claude-fable-5-2`. 1 prompts, 57 tool calls.
+
+How this file was made: the app's session export is a raw transcript, and [render.py](render.py) turned it into this page.
+
+- Kept: the prompts, Claude's replies and progress notes, every tool call with its key input, the plan, answers to questions, plan reviews, and the start of each tool result.
+- Left out: system and harness context, Claude's internal reasoning, the text of loaded skills, images, and the content of files written to the repository.
+- Long tool results and long edits are cut, and each cut is marked. The full changes are in the commits.
+- Home directory paths, the local user name, email addresses, keys and a few private words are replaced.
+
+The last steps (this export, its commit, the merge to main and the push of main) happened after this export.
+
+---
+=== private data scan
+user name:      0
+home path:      0
+email-like:     
+git user name:  0
+token-like:     0
+system context: 0
+connector names:
+````
+
+</details>
+
+Session page rendered and the personal-data scan is clean. Skimming it, then committing, merging to main and pushing.
+
+**Bash**: Skim the rendered session page for leaked skill text, tokens and structure
+
+````bash
+cd ~/projects/smart-campaign-composer/.claude/worktrees/plan-work-item-4-54ca6e
+F=ai-sessions/08-verification-rails.md
+echo "skill text leaked:        $(grep -c 'Full Settings JSON Schema\|Constructing a Hook' "$F")"
+echo "subagent hand-back text:  $(grep -c 'Subagent hand-back' "$F")"
+echo "gh token line:            $(grep -n 'Token:' "$F" | cut -c1-80 | tr '\n' ' ')"
+echo "session ids / scratch:    $(grep -c 'claude-501' "$F")"
+echo "--- section markers"; grep -n -E '^(## |### |\*\*(Bash|Write|Edit|Skill|Agent|AskUserQuestion)\*\*)' "$F" | awk -F: '{print $3}' | cut -c1-40 | sort | uniq -c | sort -rn | head -10
+echo "--- a sample from the middle"; sed -n '600,618p' "$F" | cut -c1-220
+````
+
+<details><summary>Result (35 lines)</summary>
+
+````text
+skill text leaked:        0
+subagent hand-back text:  0
+gh token line:            207:grep -n -i "git push\|gh pr\|pushed" ai-sessions/*.md | head -20; echo "---  
+session ids / scratch:    27
+--- section markers
+  15 
+   1 ponytail-review`
+   1 26 UTC)
+   1  Wait in the background for the CI run t
+   1  Wait for the CI run to finish and show 
+   1  Start a short headless Claude session i
+   1  Start a fresh headless Claude session i
+   1  Show the status wording used in the dec
+   1  Show the final settings file, pipe-test
+   1  Show repo root, Makefile, Claude settin
+--- a sample from the middle
+… (cut; 56 lines in total)
+` ` ` `
+
+</details>
+
+**Bash**: In a throwaway copy of the working tree, lock a sample spec test and check that changing, deleting or unlocking behaves as intended
+
+` ` ` `bash
+S=/private/tmp/claude-501/-Users-user-projects-smart-campaign-composer--claude-worktrees-plan-work-item-4-54ca6e/db446185-55ba-4db2-96d9-d31a3f15afff/scratchpad
+W=~/projects/smart-campaign-composer/.claude/worktrees/plan-work-item-4-54ca6e
+rm -rf "$S/proof" && mkdir -p "$S/proof" && rsync -a --exclude .git --exclude node_modules "$W/" "$S/proof/" && cd "$S/proof" || exit 1
+head -1 go.mod; which go && go version
+cat > internal/campaign/proof_spec_test.go <<'EOF'
+package campaign_test
+… (cut; 35 lines in total)
+````
+
+</details>
+
+**Bash**: Commit the session page and look at the main checkout before merging
+
+````bash
+cd ~/projects/smart-campaign-composer/.claude/worktrees/plan-work-item-4-54ca6e
+git add ai-sessions/08-verification-rails.md && git commit -q -m "$(cat <<'EOF'
+docs: export the verification rails session to ai-sessions
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+EOF
+)" && git log --oneline -3
+M=~/projects/smart-campaign-composer
+echo "--- main checkout before merge"
+git -C "$M" branch --show-current; git -C "$M" status --short | head -10; git fetch -q origin; echo "origin/main: $(git log --oneline -1 origin/main)"; echo "main:        $(git log --oneline -1 main)"
+echo "--- other sessions' work on main since this branch started?"; git log --oneline HEAD..main | head -5; echo "(none above means main has not moved)"
+````
+
+<details><summary>Result (11 lines)</summary>
+
+````text
+ff12c95 docs: export the verification rails session to ai-sessions
+fd7428a docs: item 4 done; rails proven, checksum moved to the host
+ba2109a chore: verification rails: spec-test lock, guard hook, spec-writer, CI (work item 4)
+--- main checkout before merge
+main
+?? design/handoff-README.html
+?? design/smart-campaign-composer-handoff.zip
+origin/main: ac2695f docs: export the design handoff review session to ai-sessions
+main:        ac2695f docs: export the design handoff review session to ai-sessions
+--- other sessions' work on main since this branch started?
+(none above means main has not moved)
+````
+
+</details>
+
+**Bash**: Fast-forward main to the session branch, push both, and list the CI runs that started
+
+````bash
+cd ~/projects/smart-campaign-composer/.claude/worktrees/plan-work-item-4-54ca6e
+M=~/projects/smart-campaign-composer
+git -C "$M" merge --ff-only claude/plan-work-item-4-54ca6e 2>&1 | tail -3
+echo "--- main now"; git log --oneline -1 main; git -C "$M" status --short | head -5
+echo "--- verify-spec in the main checkout"; make -C "$M" verify-spec 2>&1 | tail -1; echo "exit=$?"
+echo "--- push branch and main"
+git push origin claude/plan-work-item-4-54ca6e main 2>&1 | grep -v "^remote:" | tail -4
+sleep 6; gh run list --limit 4 --json databaseId,event,headBranch,headSha,status,conclusion -q '.[] | "\(.databaseId) \(.headBranch) \(.headSha[0:7]) \(.status) \(.conclusion)"'
+````
+
+<details><summary>Result (17 lines)</summary>
+
+````text
+create mode 100644 .github/workflows/ci.yml
+ create mode 100644 ai-sessions/08-verification-rails.md
+ create mode 100644 spec-tests.lock
+--- main now
+ff12c95 docs: export the verification rails session to ai-sessions
+?? design/handoff-README.html
+?? design/smart-campaign-composer-handoff.zip
+--- verify-spec in the main checkout
+test ! -s spec-tests.lock || shasum -a 256 -c spec-tests.lock
+exit=0
+--- push branch and main
+To https://github.com/bercats/smart-campaign-composer.git
+   ba2109a..ff12c95  claude/plan-work-item-4-54ca6e -> claude/plan-work-item-4-54ca6e
+   ac2695f..ff12c95  main -> main
+46412835932 claude/plan-work-item-4-54ca6e ff12c95 in_progress 
+46412835903 main ff12c95 in_progress 
+46412380445 claude/plan-work-item-4-54ca6e ba2109a completed success
+````
+
+</details>
+
+**Bash**: Wait for the CI run on main, list the latest runs and remove the throwaway copy
+
+````bash
+cd ~/projects/smart-campaign-composer/.claude/worktrees/plan-work-item-4-54ca6e
+gh run watch 46412835903 --exit-status --interval 20 >/dev/null 2>&1; echo "main run watch exit=$?"
+gh run list --limit 3 --json databaseId,headBranch,headSha,status,conclusion,createdAt,updatedAt -q '.[] | "\(.databaseId) \(.headBranch) \(.headSha[0:7]) \(.status) \(.conclusion) \(.createdAt) -> \(.updatedAt)"'
+rm -rf /private/tmp/claude-501/-Users-user-projects-smart-campaign-composer--claude-worktrees-plan-work-item-4-54ca6e/db446185-55ba-4db2-96d9-d31a3f15afff/scratchpad/proof
+git status --short | wc -l | sed 's/^/uncommitted files in the worktree: /'
+````
+
+<details><summary>Result (5 lines)</summary>
+
+````text
+main run watch exit=0
+46412835932 claude/plan-work-item-4-54ca6e ff12c95 completed success 2026-11-30T11:49:33Z -> 2026-11-30T11:51:29Z
+46412835903 main ff12c95 completed success 2026-11-30T11:49:33Z -> 2026-11-30T11:51:29Z
+46412380445 claude/plan-work-item-4-54ca6e ba2109a completed success 2026-11-30T11:46:29Z -> 2026-11-30T11:48:09Z
+uncommitted files in the worktree:        0
+````
+
+</details>
+
+**Next-step box**: Work item 4 is done and merged: main is at ff12c95, pushed, and CI is green on it. `make test` now checks the spec-test lock first, and a hook refuses edits to locked files in new sessions. One review finding, a notice for spec tests that were never locked, was left out.
+
+Question: Add a notice to verify-spec for spec tests that are not locked yet? Buttons: Add the notice, Leave it out.
+
+Work item 4 is done: the rails are built, proven, merged to `main` (`ff12c95`) and pushed, and [CI is green on main](https://github.com/bercats/smart-campaign-composer/actions/runs/46412835903).
+
+#### What was built
+
+- **Lock:** [spec-tests.lock](spec-tests.lock) starts empty. `make spec-lock` regenerates it, `make verify-spec` checks it, and `make test` runs that check first ([Makefile](Makefile)).
+- **Hook:** [spec_guard.py](.claude/hooks/spec_guard.py) refuses Edit and Write on the lock and on every file listed in it, with a stop-and-ask message.
+- **Subagent:** [spec-writer.md](.claude/agents/spec-writer.md) has only the Write tool and repeats the Ponytail testing override.
+- **CI:** [ci.yml](.github/workflows/ci.yml) runs the guard's tests and `make test` on push and on pull requests.
+
+#### One change from the plan
+
+The checksum runs on the host, not in a container. My first version ran it in a container, and the container read a stale copy of a file that had just changed, in 2 of 3 tries. `make verify-spec` passed on a tampered test. On the host it caught the change 10 times out of 10. I updated `CLAUDE.md`, the README and decision 22 to match.
+
+#### Done-when checks
+
+| Check | Result |
+|---|---|
+| Edit to a locked spec test is refused | Refused in a fresh session, and so was an edit to the lock; both files unchanged |
+| Shell change makes `make test` fail | Exit 2, before any Compose step |
+| New, unlocked spec test can be written | Written in the same fresh session; `make verify-spec` passes |
+| `spec-writer` loads and states the override | Listed in a fresh session; wrote one test file that failed on assertions against a stub, with no panic |
+| CI is green | Three runs passed, the last on `main` |
+
+I ran these in a throwaway copy of the tree, so the repository's own lock was never regenerated by me.
+
+#### Things to know
+
+- **The hook needs a new session.** This running session did not pick it up. It also needs `python3`; without it, every Edit and Write is refused.
+- **Correcting a spec test:** a new `spec-writer` run cannot overwrite a file it did not write. Continue the same run, or delete the unlocked file first.
+- **Review:** `/ponytail-review` found five things; I fixed four.
+- **Left behind:** the session branch is on GitHub, and the raw export is at `~/Downloads/session-export-1796039308520.zip`. That zip holds your email address, so delete it when you no longer need it.
+
+Evidence is in decision 22 of [DECISIONS.md](DECISIONS.md), and the session page is [08-verification-rails.md](ai-sessions/08-verification-rails.md).
+
+Skipped: a notice for spec tests that were never locked, and a session started from a subfolder was not tried. Risk: a path in different letter case gets past the hook on macOS; `make verify-spec` still catches it.
+
+Should I add the notice to `verify-spec` for spec tests that are not locked yet: add it, or leave it out?
+
+## Prompt 2 (30 Nov 13:50 UTC)
+
+Yes, add the notice. It should print, not fail.
+
+I also believe that I see a gap in spec-lock. It rewrites the whole lock every time, right?. If yes, wouldn't this mean that a locked test was changed using shell, before I lock. All the tests will get locked from scratch and it would also include the corrupted one.
+
+### Claude
+
+You are right, and it is a real gap: `spec-lock` re-hashes every spec test, so a locked test changed through the shell would be locked again in its changed form, with no error. I am fixing that together with the notice.
+
+**Plan**
+
+- [ ] Read the Makefile and the spec-lock docs
+- [ ] Add the notice and the spec-lock check
+- [ ] Prove both in a throwaway copy
+- [ ] Update CLAUDE.md, PLAN.md and DECISIONS.md
+- [ ] Run make test and review the diff
+- [ ] Re-export the session page
+- [ ] Commit, push and check CI
+
+**Read** `~/projects/smart-campaign-composer/.claude/worktrees/plan-work-item-4-54ca6e/Makefile`
+
+**Bash**: Show repo state and every mention of the lock commands in docs and config
+
+````bash
+git status --short && git log --oneline -3 && grep -rn -i "spec-lock\|spec-tests.lock\|verify-spec\|not locked\|never locked\|regenerat" --include='*.md' --include='*.yml' --include='*.py' --include='Makefile' . --exclude-dir=ai-sessions --exclude-dir=node_modules --exclude-dir=.git | grep -v "^./design/"
+````
+
+<details><summary>Result (36 lines)</summary>
+
+````text
+ff12c95 docs: export the verification rails session to ai-sessions
+fd7428a docs: item 4 done; rails proven, checksum moved to the host
+ba2109a chore: verification rails: spec-test lock, guard hook, spec-writer, CI (work item 4)
+Makefile:1:.PHONY: up down reset logs test spec-lock verify-spec
+Makefile:25:spec-lock:
+Makefile:26:	find cmd internal -name '*_spec_test.go' | sort | xargs -r $(SHA256) > spec-tests.lock
+Makefile:29:verify-spec:
+Makefile:30:	@test -f spec-tests.lock || { echo "spec-tests.lock is missing"; exit 1; }
+Makefile:31:	test ! -s spec-tests.lock || $(SHA256) -c spec-tests.lock
+Makefile:33:# verify-spec on the host, then Go unit and integration tests and Vitest in containers: the host
+Makefile:35:test: verify-spec
+CLAUDE.md:19:make test         # everything: verify-spec on the host, then Go unit + integration and Vitest in containers
+CLAUDE.md:20:make spec-lock    # human only: record checksums of spec tests at the red commit
+CLAUDE.md:21:make verify-spec  # fail if a locked spec test changed
+CLAUDE.md:31:The spec guard is a Claude Code hook on Edit and Write, `.claude/hooks/spec_guard.py`. It needs `python3` on the host and fails closed: if it cannot run, every Edit and Write is refused. Its tests: `python3 .claude/hooks/spec_guard_test.py`. `make verify-spec` needs `shasum` or `sha256sum`, which macOS and Linux ship.
+CLAUDE.md:72:12. Spec tests listed in `spec-tests.lock`, and the lock file, are frozen. If one looks wrong, stop and tell the human. [4]
+.claude/hooks/spec_guard.py:1:"""PreToolUse hook for Edit and Write: refuse spec-tests.lock and the spec tests it lists.
+.claude/hooks/spec_guard.py:4:this hook; `make verify-spec` catches that afterwards.
+.claude/hooks/spec_guard.py:10:LOCK = "spec-tests.lock"
+DECISIONS.md:485:**Cost, and when to revisit.** A spec test can be wrong; the fix is a separate, approved commit. The lock is tamper-evident, not tamper-proof: a lock that was regenerated or emptied passes `make verify-spec` and shows only in the diff. The hook compares paths as written, so a path in another letter case gets past it on macOS, and `make verify-spec` then fails. A spec test that was never locked is not reported. The hook needs `python3` on the host. A new `spec-writer` run cannot overwrite a file it did not write, so a correction continues the run that wrote the file.
+DECISIONS.md:489:- **Hook.** `.claude/hooks/spec_guard_test.py`, 5 tests. In a new headless session, an Edit of the locked test and an Edit of `
+… (cut; 36 lines in total)
+````
+
+</details>
+
+**Read** `~/projects/smart-campaign-composer/.claude/worktrees/plan-work-item-4-54ca6e/docs/PLAN.md`
+
+**Read** `~/projects/smart-campaign-composer/.claude/worktrees/plan-work-item-4-54ca6e/docs/PLAN.md`
+
+**Read** `~/projects/smart-campaign-composer/.claude/worktrees/plan-work-item-4-54ca6e/DECISIONS.md`
+
+**Edit** `~/projects/smart-campaign-composer/.claude/worktrees/plan-work-item-4-54ca6e/Makefile`
+
+<details><summary>Change</summary>
+
+Replaced:
+
+````text
+# Human only, at the red commit: record the checksum of every spec test (docs/PLAN.md, TDD protocol).
+spec-lock:
+	find cmd internal -name '*_spec_test.go' | sort | xargs -r $(SHA256) > spec-tests.lock
+
+# Fail if a locked spec test changed or is gone. An empty lock passes; a missing lock does not.
+verify-spec:
+	@test -f spec-tests.lock || { echo "spec-tests.lock is missing"; exit 1; }
+	test ! -s spec-tests.lock || $(SHA256) -c spec-tests.lock
+````
+
+With:
+
+````text
+# Human only, at the red commit: lock the new spec tests (docs/PLAN.md, TDD protocol). verify-spec
+# runs first, so a locked test that changed is never locked again in its changed form. After an
+# approved fix to a locked test, delete its line from spec-tests.lock by hand, then run this.
+spec-lock: verify-spec
+	find cmd internal -name '*_spec_test.go' | sort | xargs -r $(SHA256) > spec-tests.lock
+
+# Fail if a locked spec test changed or is gone. An empty lock passes; a missing lock does not.
+# Spec tests that are not in the lock yet are named, and do not fail the check.
+verify-spec:
+	@test -f spec-tests.lock || { echo "spec-tests.lock is missing"; exit 1; }
+	test ! -s spec-tests.lock || $(SHA256) -c spec-tests.lock
+	@find cmd internal -name '*_spec_test.go' | sort | while read -r f; do \
+… (cut; 13 lines in total)
+````
+
+</details>
+
+**Write** `/private/tmp/claude-501/-Users-user-projects-smart-campaign-composer--claude-worktrees-plan-work-item-4-54ca6e/db446185-55ba-4db2-96d9-d31a3f15afff/scratchpad/proof_lock.sh` (52 lines)
+
+**Bash**: Copy the tree to the scratchpad and run the lock proofs there
+
+````bash
+S=/private/tmp/claude-501/-Users-user-projects-smart-campaign-composer--claude-worktrees-plan-work-item-4-54ca6e/db446185-55ba-4db2-96d9-d31a3f15afff/scratchpad
+W=~/projects/smart-campaign-composer/.claude/worktrees/plan-work-item-4-54ca6e
+rm -rf "$S/copy" && mkdir -p "$S/copy" && rsync -a --exclude .git --exclude node_modules --exclude .claude/worktrees "$W/" "$S/copy/" && ls "$S/copy" | head -30 && wc -c "$S/copy/spec-tests.lock" && sh "$S/proof_lock.sh" "$S/copy"
+````
+
+<details><summary>Result (84 lines)</summary>
+
+````text
+CLAUDE.md
+DECISIONS.md
+Dockerfile
+Makefile
+README.md
+ai-sessions
+cmd
+compose.yaml
+design
+docs
+go.mod
+go.sum
+internal
+migrations
+spec-tests.lock
+web
+       0 /private/tmp/claude-501/-Users-user-projects-smart-campaign-composer--claude-worktrees-plan-work-item-4-54ca6e/db446185-55ba-4db2-96d9-d31a3f15afff/scratchpad/copy/spec-tests.lock
+== 1. empty lock, no spec tests
+--- make verify-spec
+exit 0
+    test ! -s spec-tests.lock || shasum -a 256 -c spec-tests.lock
+== 2. one new spec test, not locked
+--- make verify-spec
+exit 0
+    test ! -s spec-tests.lock || shasum -a 256 -c spec-tests.lock
+    not locked yet: internal/campaign/a_spec_test.go
+== 3. lock it
+--- make spec-lock
+exit 0
+    test ! -s spec-tests.lock || shasum -a 256 -c spec-tests.lock
+… (cut; 84 lines in total)
+````
+
+</details>
+
+*Progress note:* The fix and the notice both work on macOS; I'm now checking the same on Linux, since CI runs there.
+
+**Bash**: Check that Docker runs and which Linux images are present
+
+````bash
+docker info --format '{{.ServerVersion}}' 2>&1 | head -2; docker image ls --format '{{.Repository}}:{{.Tag}}' 2>/dev/null | grep -i -E 'golang|debian|ubuntu' | head; grep -n '^FROM' ~/projects/smart-campaign-composer/.claude/worktrees/plan-work-item-4-54ca6e/Dockerfile
+````
+
+<details><summary>Result (4 lines)</summary>
+
+````text
+29.8.2
+ubuntu:24.04
+2:FROM golang:1.27-alpine AS build
+9:FROM alpine:3.24
+````
+
+</details>
+
+**Bash**: Run the same lock proofs inside an Ubuntu container without a bind mount
+
+````bash
+S=/private/tmp/claude-501/-Users-user-projects-smart-campaign-composer--claude-worktrees-plan-work-item-4-54ca6e/db446185-55ba-4db2-96d9-d31a3f15afff/scratchpad
+W=~/projects/smart-campaign-composer/.claude/worktrees/plan-work-item-4-54ca6e
+rm -rf "$S/lin" && mkdir -p "$S/lin/cmd" "$S/lin/internal/campaign" && cp "$W/Makefile" "$S/lin/" && : > "$S/lin/spec-tests.lock" \
+ && sed "s/^sum() .*/sum() { cksum spec-tests.lock | cut -d' ' -f1; }/" "$S/proof_lock.sh" > "$S/lin/proof.sh" && grep -n '^sum' "$S/lin/proof.sh" \
+ && (cd "$S/lin" && COPYFILE_DISABLE=1 tar cf - .) | docker run --rm -i ubuntu:24.04 sh -c 'mkdir /w && cd /w && tar xf - && apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq make >/dev/null 2>&1; ls -l /bin/sh | sed "s/.*bin\/sh/sh/"; make --version | head -1; sh proof.sh /w' > "$S/linux_out.txt" 2>&1; echo "docker exit $?"; cat "$S/linux_out.txt"
+````
+
+<details><summary>Result (78 lines)</summary>
+
+````text
+8:sum() { cksum spec-tests.lock | cut -d' ' -f1; }
+docker exit 0
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+tar: Ignoring unknown extended header keyword 'LIBARCHIVE.xattr.com.apple.provenance'
+sh -> dash
+GNU Make 4.3
+== 1. empty lock, no spec tests
+--- make verify-spec
+exit 0
+    test ! -s spec-tests.lock || sha256sum -c spec-tests.lock
+== 2. one new spec test, not locked
+--- make verify-spec
+exit 0
+    test ! -s spec-tests.lock || sha256sum -c spec-tests.lock
+    not locked yet: internal/campaign/a_spec_test.go
+== 3. lock it
+--- make spec-lock
+exit 0
+    test ! -s spec-tests.lock || sha256sum -c spec-tests.lock
+    not locked yet: internal/campaign/a_spec_test.go
+    find cmd internal -name '*_spec_test.go' | sort | xargs -r sha256sum > spec-tests.lock
+12f650f7626bf1db095e1cd1938d0b80946c10acb4e24248e34995d942626576  internal/campaign/a_spec_test.go
+--- make verify-spec
+exit 0
+    test ! -s spec-tests.lock || sha256sum -c spec-tests.lock
+… (cut; 78 lines in total)
+````
+
+</details>
+
+**Bash**: Update the command list, the plan and decision 22 to match the new lock behaviour
+
+````bash
+python3 - <<'EOF'
+import re, pathlib
+
+def swap(path, old, new):
+    p = pathlib.Path(path)
+    s = p.read_text()
+    assert s.count(old) == 1, (path, old[:50], s.count(old))
+    p.write_text(s.replace(old, new))
+
+swap("CLAUDE.md",
+     "make spec-lock    # human only: record checksums of spec tests at the red commit\nmake verify-spec  # fail if a locked spec test changed\n",
+     "make spec-lock    # human only, at the red commit: lock new spec tests; refuses if a locked one changed\nmake verify-spec  # fail if a locked spec test changed; name the ones not locked yet\n")
+
+swap("docs/PLAN.md",
+     "A fix is its own commit with the reason in the message, followed by a new lock.",
+… (cut; 31 lines in total)
+````
+
+<details><summary>Result (5 lines)</summary>
+
+````text
+CLAUDE.md    | 4 ++--
+ DECISIONS.md | 3 ++-
+ Makefile     | 9 +++++++--
+ docs/PLAN.md | 6 +++---
+ 4 files changed, 14 insertions(+), 8 deletions(-)
+````
+
+</details>
+
+**Bash**: Run the guard tests and the full test suite
+
+````bash
+python3 .claude/hooks/spec_guard_test.py 2>&1 | tail -3 && make test > /private/tmp/claude-501/-Users-user-projects-smart-campaign-composer--claude-worktrees-plan-work-item-4-54ca6e/db446185-55ba-4db2-96d9-d31a3f15afff/scratchpad/make_test.txt 2>&1; echo "make test exit $?"; head -3 /private/tmp/claude-501/-Users-user-projects-smart-campaign-composer--claude-worktrees-plan-work-item-4-54ca6e/db446185-55ba-4db2-96d9-d31a3f15afff/scratchpad/make_test.txt; grep -E "^(ok|FAIL|---|PASS)|Test Files|Tests " /private/tmp/claude-501/-Users-user-projects-smart-campaign-composer--claude-worktrees-plan-work-item-4-54ca6e/db446185-55ba-4db2-96d9-d31a3f15afff/scratchpad/make_test.txt | tail -20; git status --short
+````
+
+<details><summary>Result (17 lines)</summary>
+
+````text
+Ran 5 tests in 0.215s
+
+OK
+make test exit 0
+test ! -s spec-tests.lock || shasum -a 256 -c spec-tests.lock
+docker compose run --rm --build go-test; status=$?; docker compose rm --stop --force test-db; exit $status
+ Container plan-work-item-4-54ca6e-test-db-1 Creating 
+ok  	github.com/bercats/smart-campaign-composer/cmd/setup	0.413s
+ok  	github.com/bercats/smart-campaign-composer/internal/db	0.025s
+ok  	github.com/bercats/smart-campaign-composer/internal/httpapi	0.031s
+ok  	github.com/bercats/smart-campaign-composer/internal/mockprovider	0.003s
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+ M CLAUDE.md
+ M DECISIONS.md
+ M Makefile
+ M docs/PLAN.md
+````
+
+</details>
+
+`make test` is green with the change, and the Linux run matched macOS. Now I am reviewing the diff, then I will commit and record the evidence.
+
+**Bash**: Show the full diff and check whether main moved since the last merge
+
+````bash
+git diff && git fetch -q origin && git log --oneline -3 origin/main && git -C ~/projects/smart-campaign-composer log --oneline -1 main && git -C ~/projects/smart-campaign-composer status --short | head
+````
+
+<details><summary>Result (92 lines)</summary>
+
+````text
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 23fde30..988f1b6 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -17,8 +17,8 @@ make down         # stop
+ make reset        # stop and drop the database volume; the next up re-seeds
+ make logs         # follow all services
+ make test         # everything: verify-spec on the host, then Go unit + integration and Vitest in containers
+-make spec-lock    # human only: record checksums of spec tests at the red commit
+-make verify-spec  # fail if a locked spec test changed
++make spec-lock    # human only, at the red commit: lock new spec tests; refuses if a locked one changed
++make verify-spec  # fail if a locked spec test changed; name the ones not locked yet
+ make eval         # needs ANTHROPIC_API_KEY; never part of make test
+ ```
+ 
+diff --git a/DECISIONS.md b/DECISIONS.md
+index 667d424..c1574a8 100644
+--- a/DECISIONS.md
++++ b/DECISIONS.md
+@@ -475,6 +475,7 @@ Supporting choices:
+ - Database behaviour is tested against real Postgres.
+ - `make test` runs the Go and Vitest suites in containers.
+ - The spec-test checksum runs on the host with `shasum` or `sha256sum`, not in a container. A bind mount can serve a stale copy of a file that has just changed.
++- `make spec-lock` runs `make verify-spec` first, so it only adds entries. An approved fix to a locked test needs its line deleted from the lock by hand.
+ - The hook that guards locked files fails closed: if it cannot run, the edit is refused.
+ - The `spec-writer` subagent has the Write tool and nothing else, so it cannot read an implementation.
+ - Compiler tests assert properties, not SQL strings.
+@@ -482,7 +483,7 @@ Supporting choices:
+ 
+ **Why.** An author who has not seen the implementation cannot write tests that mirror its bugs. Red-then-green commits show how AI output was verified.
+… (cut; 92 lines in total)
+````
+
+</details>
+
+**Bash**: Add two regression tests for the lock targets and run the guard tests
+
+````bash
+python3 - <<'EOF'
+import pathlib
+
+def swap(path, old, new):
+    p = pathlib.Path(path)
+    s = p.read_text()
+    assert s.count(old) == 1, (path, old[:50], s.count(old))
+    p.write_text(s.replace(old, new))
+
+T = ".claude/hooks/spec_guard_test.py"
+swap(T, '"""Checks for spec_guard.py. Run: python3 .claude/hooks/spec_guard_test.py"""\nimport json\nimport os\nimport subprocess\n',
+        '"""Checks for the spec-test rails: spec_guard.py, and spec-lock and verify-spec in the Makefile.\n\nRun: python3 .claude/hooks/spec_guard_test.py\n"""\nimport json\nimport os\nimport shutil\nimport subprocess\n')
+swap(T, 'GUARD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "spec_guard.py")\n',
+        'GUARD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "spec_guard.py")\nMAKEFILE = os.path.join(os.path.dirname(GUARD), "../../Makefile")\n')
+swap(T, '\n\nif __name__ == "__main__":\n', '''
+… (cut; 72 lines in total)
+````
+
+<details><summary>Result (12 lines)</summary>
+
+````text
+test_a_nested_worktree_is_judged_by_its_own_lock (__main__.GuardTest.test_a_nested_worktree_is_judged_by_its_own_lock) ... ok
+test_input_the_guard_cannot_read_is_an_error_not_a_pass (__main__.GuardTest.test_input_the_guard_cannot_read_is_an_error_not_a_pass) ... ok
+test_lock_file_is_refused (__main__.GuardTest.test_lock_file_is_refused) ... ok
+test_locked_spec_test_is_refused (__main__.GuardTest.test_locked_spec_test_is_refused) ... ok
+test_unlocked_spec_test_and_ordinary_files_are_allowed (__main__.GuardTest.test_unlocked_spec_test_and_ordinary_files_are_allowed) ... ok
+test_a_changed_locked_test_fails_verify_and_is_not_locked_again (__main__.LockTest.test_a_changed_locked_test_fails_verify_and_is_not_locked_again) ... ok
+test_an_unlocked_spec_test_is_named_and_does_not_fail (__main__.LockTest.test_an_unlocked_spec_test_is_named_and_does_not_fail) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.491s
+
+OK
+````
+
+</details>
+
+**Bash**: Check that the new tests fail when each change is taken out again
+
+````bash
+S=/private/tmp/claude-501/-Users-user-projects-smart-campaign-composer--claude-worktrees-plan-work-item-4-54ca6e/db446185-55ba-4db2-96d9-d31a3f15afff/scratchpad
+W=~/projects/smart-campaign-composer/.claude/worktrees/plan-work-item-4-54ca6e
+rm -rf "$S/mut" && mkdir -p "$S/mut/.claude/hooks" && cp "$W"/.claude/hooks/*.py "$S/mut/.claude/hooks/"
+echo "== mutation a: spec-lock without the verify-spec prerequisite (the old behaviour)"
+sed 's/^spec-lock: verify-spec$/spec-lock:/' "$W/Makefile" > "$S/mut/Makefile"; grep -c '^spec-lock:$' "$S/mut/Makefile"
+python3 "$S/mut/.claude/hooks/spec_guard_test.py" 2>&1 | grep -E "^(FAIL|ERROR|Ran|OK|FAILED)|AssertionError" 
+echo "== mutation b: verify-spec without the notice"
+grep -v 'read -r f\|not locked yet' "$W/Makefile" > "$S/mut/Makefile"; grep -c 'not locked yet' "$S/mut/Makefile"
+python3 "$S/mut/.claude/hooks/spec_guard_test.py" 2>&1 | grep -E "^(FAIL|ERROR|Ran|OK|FAILED)|AssertionError"
+rm -rf "$S/mut" "$S/copy" "$S/lin"
+````
+
+<details><summary>Result (12 lines)</summary>
+
+````text
+== mutation a: spec-lock without the verify-spec prerequisite (the old behaviour)
+1
+FAIL: test_a_changed_locked_test_fails_verify_and_is_not_locked_again (__main__.LockTest.test_a_changed_locked_test_fails_verify_and_is_not_locked_again)
+AssertionError: 0 == 0
+Ran 7 tests in 0.386s
+FAILED (failures=1)
+== mutation b: verify-spec without the notice
+0
+FAIL: test_an_unlocked_spec_test_is_named_and_does_not_fail (__main__.LockTest.test_an_unlocked_spec_test_is_named_and_does_not_fail)
+AssertionError: 'not locked yet: internal/seg/a_spec_test.go' not found in 'test ! -s spec-tests.lock || shasum -a 256 -c spec-tests.lock\n'
+Ran 7 tests in 0.308s
+FAILED (failures=1)
+````
+
+</details>
+
+Both changes are in and tested: two new regression tests fail when either change is taken out. Now I am committing and writing the evidence into decision 22.
+
+**Bash**: Commit the Makefile change, its tests and the matching docs
+
+````bash
+git log -2 --format='%B---' ba2109a | tail -12 && git add Makefile .claude/hooks/spec_guard_test.py CLAUDE.md docs/PLAN.md .github/workflows/ci.yml && git commit -q -F - <<'EOF'
+fix: spec-lock no longer locks a changed spec test; verify-spec names unlocked ones
+
+make spec-lock rewrote the whole lock, so a locked spec test that had been
+changed through the shell was locked again in its changed form. It now runs
+verify-spec first and stops while a locked test differs or is gone. An approved
+fix to a locked test needs its line deleted from the lock by hand.
+
+make verify-spec prints "not locked yet: <file>" for spec tests that are not
+in the lock. It does not fail on them.
+
+Two tests in spec_guard_test.py run both targets in a scratch tree.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+EOF
+… (cut; 16 lines in total)
+````
+
+<details><summary>Result (14 lines)</summary>
+
+````text
+- A PreToolUse hook on Edit and Write refuses the lock and the files listed in it,
+  and fails closed when it cannot run.
+- .claude/agents/spec-writer.md writes spec tests from the contract with only the
+  Write tool, so it cannot read an implementation.
+- .github/workflows/ci.yml runs the guard tests and make test on push and pull requests.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+---
+docs: export the design handoff review session to ai-sessions
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+---
+8785f95 fix: spec-lock no longer locks a changed spec test; verify-spec names unlocked ones
+ M DECISIONS.md
+````
+
+</details>
+
+**Edit** `~/projects/smart-campaign-composer/.claude/worktrees/plan-work-item-4-54ca6e/DECISIONS.md`
+
+<details><summary>Change</summary>
+
+Replaced:
+
+````text
+- **Why the checksum is on the host.**
+````
+
+With:
+
+````text
+- **Re-lock (`8785f95`).** The first `make spec-lock` rewrote the whole lock, so a locked test that had been changed through the shell was locked again in its changed form. The human found this on review, after the merge. It now runs `make verify-spec` first. Checked in a throwaway copy on macOS and in an Ubuntu 24.04 container (dash, GNU Make 4.3, `sha256sum`), with the same results. With a locked test changed, with a locked test deleted, and with the lock missing, `make spec-lock` exited 2 and left the lock as it was. With the test restored, it added a second test and kept the first entry byte for byte. With the first entry deleted by hand, it locked the fixed test. `make verify-spec` printed `not locked yet: <file>` for each unlocked spec test and exited 0. `.claude/hooks/
+… (cut; 2 lines in total)
+````
+
+</details>
+
+**Bash**: Look up how the session page was exported and rendered last time
+
+````bash
+head -12 ai-sessions/08-verification-rails.md | cut -c1-600 && echo ---- && python3 - <<'EOF'
+import json
+p = "~/.claude/projects/-Users-user-projects-smart-campaign-composer--claude-worktrees-plan-work-item-4-54ca6e/db446185-55ba-4db2-96d9-d31a3f15afff.jsonl"
+seen = 0
+for line in open(p):
+    if "render.py" not in line and "export_transcript" not in line:
+        continue
+    try:
+        d = json.loads(line)
+    except Exception:
+        continue
+    msg = d.get("message", {})
+    content = msg.get("content")
+    if not isinstance(content, list):
+        continue
+… (cut; 25 lines in total)
+````
+
+<details><summary>Result (30 lines)</summary>
+
+````text
+# Session 08: verification rails (work item 4)
+
+It built work item 4: a checksum lock for spec tests with make spec-lock and make verify-spec, a Claude Code hook that refuses edits to locked files and fails closed, the spec-writer subagent with only the Write tool, and a GitHub Actions workflow. It proved each done-when in a throwaway copy of the tree with fresh headless sessions. On the way it found that a container read a stale copy of a just-changed file through a bind mount, so make verify-spec passed on a tampered test, and moved the checksum to the host. It ran /ponytail-review, fixed four of its five findings, and saw CI pass.
+
+Claude Code session, 30 Nov 2026 11:26 to 30 Nov 2026 11:48 UTC. Model `claude-fable-5-2`. 1 prompts, 57 tool calls.
+
+How this file was made: the app's session export is a raw transcript, and [render.py](render.py) turned it into this page.
+
+- Kept: the prompts, Claude's replies and progress notes, every tool call with its key input, the plan, answers to questions, plan reviews, and the start of each tool result.
+- Left out: system and harness context, Claude's internal reasoning, the text of loaded skills, images, and the content of files written to the repository.
+- Long tool results and long edits are cut, and each cut is marked. The full changes are in the commits.
+- Home directory paths, the local user name, email addresses, keys and a few private words are replaced.
+----
+Bash :: {"command": "cd ~/projects/smart-campaign-composer/.claude/worktrees/plan-work-item-4-54ca6e\necho \"--- status lines in DECISIONS\"; grep -n -o \"\\*\\*Status:\\*\\* [a-z ,(0-9)]*\" DECISIONS.md | head -20\necho \"--- deferred section\"; sed -n '/^## Deferred and out of scope/,$p' docs/PLAN.md | cut -c1-240\necho \"--- render.py usage\"; sed -n '1,40p' ai-sessions/render.py | cut -c1-200", "description": "Show the status wording used in the decision log, the deferred list and how the session export script is used"}
+
+mcp__ccd_session_mgmt__export_transcript :: {"session_id": "self"}
+
+Bash :: {"command": "cd ~/projects/smart-campaign-composer/.claude/worktrees/plan-work-item-4-54ca6e\nsed -n '1320,1345p' ai-sessions/07-design-handoff-review.md | cut -c1-700\necho \"--- render.py options\"; grep -n \"add_argument\" ai-sessions/render.py | cut -c1-200", "description": "See the render command the previous session used and the script's options"}
+
+mcp__ccd_session_mgmt__export_transcript :: {"session_id": "self"}
+
+Bash :: {"
+… (cut; 30 lines in total)
+````
+
+</details>
+
+**ToolSearch** `select:mcp__ccd_session_mgmt__export_transcript`
+
+**Bash**: Commit the decision log update and list earlier session export files
+
+````bash
+git add DECISIONS.md && git commit -q -F - <<'EOF'
+docs: decision 22 records the re-lock gap, its fix and the evidence
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+EOF
+git log --oneline -2 && git status --short && ls -la ~/Downloads/session-export-*.zip 2>/dev/null
+````
+
+<details><summary>Result (10 lines)</summary>
+
+````text
+85c0ca2 docs: decision 22 records the re-lock gap, its fix and the evidence
+8785f95 fix: spec-lock no longer locks a changed spec test; verify-spec names unlocked ones
+-rw-r--r--@ 1 user  staff  5689358 Nov 28 16:15 ~/Downloads/session-export-1795871714877.zip
+-rw-r--r--@ 1 user  staff  2102515 Nov 28 16:54 ~/Downloads/session-export-1795874099701.zip
+-rw-r--r--@ 1 user  staff  6465635 Nov 29 00:18 ~/Downloads/session-export-1795900710732.zip
+-rw-r--r--@ 1 user  staff  2377217 Nov 29 01:23 ~/Downloads/session-export-1795904600600.zip
+-rw-r--r--@ 1 user  staff  1169073 Nov 29 19:19 ~/Downloads/session-export-1795969194817.zip
+-rw-r--r--@ 1 user  staff  3342334 Nov 29 23:55 ~/Downloads/session-export-1795985758904.zip
+-rw-r--r--@ 1 user  staff  3723850 Nov 30 14:15 ~/Downloads/session-export-1796037324399.zip
+-rw-r--r--@ 1 user  staff  1767419 Nov 30 14:48 ~/Downloads/session-export-1796039308520.zip
 ````
 
 </details>

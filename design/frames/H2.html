@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>H2 · First visit</title>
+<style>
+body{margin:0}
+button,textarea,input{font:inherit}
+a{color:#2450D6}a:hover{color:#1B3FB0}
+:focus-visible{outline:2px solid #2450D6;outline-offset:2px}
+.composer:focus-within{border-color:#2450D6;box-shadow:0 0 0 3px rgba(36,80,214,0.22)}
+.composer textarea:focus-visible{outline:none}
+.row:hover{background:#F4F5F7}
+.sk{background:linear-gradient(90deg,#ECEEF1 0%,#F8F9FB 50%,#ECEEF1 100%);background-size:200% 100%;animation:shimmer 1800ms cubic-bezier(0.4,0,0.2,1) infinite}
+@keyframes shimmer{from{background-position:100% 0}to{background-position:-100% 0}}
+.spin{animation:spin 800ms linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.pulse{animation:pulse 1600ms cubic-bezier(0.4,0,0.2,1) infinite}
+@keyframes pulse{50%{opacity:0.55}}
+.fly{animation:fly 2400ms cubic-bezier(0.4,0,0.2,1) infinite}
+@keyframes fly{0%{transform:translate(-6px,6px);opacity:0}20%,70%{transform:translate(0,0);opacity:1}100%{transform:translate(8px,-8px);opacity:0}}
+.flip{animation:flip 2400ms cubic-bezier(0.4,0,0.2,1) infinite}
+@keyframes flip{0%,55%{transform:rotate(0)}100%{transform:rotate(180deg)}}
+.turn{animation:spin 2400ms linear infinite}
+.draw path{stroke-dasharray:20;animation:draw 320ms cubic-bezier(0.2,0,0,1) 200ms backwards}
+@keyframes draw{from{stroke-dashoffset:20}to{stroke-dashoffset:0}}
+.rise{animation:rise 200ms cubic-bezier(0.2,0,0,1) backwards}
+@keyframes rise{from{opacity:0;transform:translateY(4px)}}
+.fade{animation:fade 320ms cubic-bezier(0.2,0,0,1) backwards}
+@keyframes fade{from{opacity:0}}
+.pop{animation:pop 320ms cubic-bezier(0.2,0,0,1) backwards}
+@keyframes pop{from{opacity:0;transform:translateY(8px) scale(0.98)}}
+@media (prefers-reduced-motion:reduce){.sk,.spin,.pulse,.fly,.flip,.turn,.draw path,.rise,.fade,.pop{animation:none}}
+</style>
+</head>
+<body>
+<div style="min-height: 100vh; box-sizing: border-box; background: #F4F5F7; color: #141B26; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; font-size: 15px; line-height: 22px; -webkit-font-smoothing: antialiased"><header style="background: #FFFFFF; border-bottom: 1px solid #D9DDE3"><div style="max-width: 880px; margin: 0 auto; padding: 0 32px; box-sizing: border-box; min-height: 56px; display: flex; align-items: center"><span style="font-size: 15px; line-height: 22px; font-weight: 650; letter-spacing: -0.01em">Smart Campaign Composer</span></div></header><main style="max-width: 880px; margin: 0 auto; padding: 56px 32px 64px; box-sizing: border-box"><h1 style="margin: 0 0 24px; font-size: 28px; line-height: 34px; font-weight: 650; letter-spacing: -0.02em"><label for="brief">What do you want to send?</label></h1><div class="composer" style="background: #FFFFFF; border: 1px solid #808A98; border-radius: 12px; box-shadow: 0 1px 2px rgba(20,27,38,0.06); overflow: hidden"><textarea id="brief" rows="5" lang="tr" placeholder="Example: Send a 30% discount reminder to people in İstanbul who added to cart in the last 30 days but didn&#x27;t buy. Friendly and short." style="display: block; width: 100%; min-height: 156px; padding: 20px 24px 12px; box-sizing: border-box; border: 0; resize: vertical; background: #FFFFFF; color: #141B26; font-size: 17px; line-height: 26px"></textarea><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 24px 16px; background: #FFFFFF"><span style="margin-right: 4px; color: #5F6977; font-size: 13px; line-height: 18px; font-weight: 500">Try an example</span><button type="button" style="height: 40px; padding: 0 14px; box-sizing: border-box; border-radius: 999px; border: 1px solid #808A98; background: #FFFFFF; color: #141B26; font-size: 14px; line-height: 20px; font-weight: 500; cursor: pointer">Cart reminder in İstanbul</button><button type="button" style="height: 40px; padding: 0 14px; box-sizing: border-box; border-radius: 999px; border: 1px solid #808A98; background: #FFFFFF; color: #141B26; font-size: 14px; line-height: 20px; font-weight: 500; cursor: pointer">Thank recent buyers</button><button type="button" style="height: 40px; padding: 0 14px; box-sizing: border-box; border-radius: 999px; border: 1px solid #808A98; background: #FFFFFF; color: #141B26; font-size: 14px; line-height: 20px; font-weight: 500; cursor: pointer">Win back after 60 days</button></div><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 12px 12px 12px 24px; border-top: 1px solid #D9DDE3"><p style="flex: 1 1 320px; margin: 0; color: #47515F; font-size: 14px; line-height: 20px; text-wrap: pretty">Say who should get it, what the offer is, and the tone. Nothing is sent until you approve.</p><div style="flex: none; display: flex; align-items: center; gap: 16px"><button type="button" disabled style="display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 20px; box-sizing: border-box; border-radius: 8px; font-size: 15px; line-height: 20px; font-weight: 600; white-space: nowrap; background: #ECEEF1; color: #5F6977; border: 1px solid #D9DDE3; cursor: not-allowed">Find audience</button></div></div></div><section style="margin-top: 56px"><h2 style="margin: 0 0 16px; font-size: 20px; line-height: 28px; font-weight: 650; letter-spacing: -0.01em">Your campaigns</h2><p style="margin: 0; padding: 40px 24px; box-sizing: border-box; text-align: center; color: #47515F; font-size: 15px; line-height: 22px; border: 1px dashed #808A98; border-radius: 12px">No campaigns yet. They will appear here.</p></section></main></div>
+</body>
+</html>

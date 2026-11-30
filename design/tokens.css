@@ -1,0 +1,96 @@
+:root {
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --bg: #F4F5F7;
+  --surface: #FFFFFF;
+  --sunken: #ECEEF1;
+  --line: #D9DDE3;
+  --line-strong: #808A98;
+  --ink: #141B26;
+  --ink-2: #47515F;
+  --ink-3: #5F6977;
+  --accent: #2450D6;
+  --accent-hover: #1B3FB0;
+  --accent-tint: #E8EEFC;
+  --success: #0B6B57;
+  --success-tint: #E3F4EF;
+  --warning: #7A4206;
+  --warning-fill: #E9A21B;
+  --warning-tint: #FCF1D9;
+  --danger: #B42318;
+  --danger-tint: #FCE9E6;
+  --track: #DFE3E8;
+  --status-draft-bg: #ECEEF1;
+  --status-draft-text: #47515F;
+  --status-audience-ready-bg: #E8EEFC;
+  --status-audience-ready-text: #1B3FB0;
+  --status-awaiting-bg: #FCF1D9;
+  --status-awaiting-text: #7A4206;
+  --status-sending-bg: #2450D6;
+  --status-sending-text: #FFFFFF;
+  --status-completed-bg: #E3F4EF;
+  --status-completed-text: #0B6B57;
+  --status-cancelled-bg: #FFFFFF;
+  --status-cancelled-text: #5F6977;
+  --delivery-sent: #2450D6;
+  --delivery-waiting: #DFE3E8;
+  --delivery-retrying: #E9A21B;
+  --delivery-failed: #B42318;
+  --delivery-failed-hatch: repeating-linear-gradient(135deg, #B42318 0 4px, #8F1A11 4px 8px);
+  --delivery-skipped: #5F6977;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+  --shadow-1: 0 1px 2px rgba(20,27,38,0.06);
+  --shadow-2: 0 8px 24px rgba(20,27,38,0.12), 0 1px 2px rgba(20,27,38,0.08);
+  --shadow-3: 0 24px 64px rgba(20,27,38,0.24);
+  --focus-ring: 2px solid #2450D6;
+  --scrim: rgba(20,27,38,0.48);
+  --counter-show-at: 0.9; /* share of the limit at which a character counter appears */
+  --text-display: 650 40px/44px var(--font-sans);
+  --text-h1: 650 28px/34px var(--font-sans);
+  --text-h2: 650 20px/28px var(--font-sans);
+  --text-h3: 600 16px/24px var(--font-sans);
+  --text-input: 400 17px/26px var(--font-sans);
+  --text-body: 400 15px/22px var(--font-sans);
+  --text-small: 400 14px/20px var(--font-sans);
+  --text-caption: 500 13px/18px var(--font-sans);
+  --text-overline: 600 12px/16px var(--font-sans);
+  --dur-instant: 80ms;
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 320ms;
+  --dur-count: 600ms;
+  --dur-tick: 1000ms;
+  --dur-caret: 1000ms;
+  --dur-pulse: 1600ms;
+  --dur-flight: 2400ms;
+  --dur-shimmer: 1800ms;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-linear: linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-instant: 0ms;
+    --dur-fast: 0ms;
+    --dur-base: 0ms;
+    --dur-slow: 0ms;
+    --dur-count: 0ms;
+    --dur-tick: 0ms;
+    --dur-caret: 0ms;
+    --dur-pulse: 0ms;
+    --dur-flight: 0ms;
+    --dur-shimmer: 0ms;
+  }
+}

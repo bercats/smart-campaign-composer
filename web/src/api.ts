@@ -55,8 +55,10 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 }
 
 async function errorMessage(res: Response): Promise<string> {
-  const body = await res.json().catch(() => null)
-  return body?.error?.message ?? `${res.status} ${res.statusText}`
+  const error = (await res.json().catch(() => null))?.error
+  if (!error) return `${res.status} ${res.statusText}`
+  // A 422 says why in its problems.
+  return [error.message, ...error.problems.map((p: { message: string }) => p.message)].join(' ')
 }
 
 export const listCampaigns = () => call<Summary[]>('GET', '/campaigns')

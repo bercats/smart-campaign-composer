@@ -49,24 +49,14 @@ func TestErrorsUseTheEnvelope(t *testing.T) {
 		"blank brief":        {"POST", "/campaigns", `{"brief": "  "}`, http.StatusUnprocessableEntity, "validation_failed", "required"},
 		"no body":            {"POST", "/campaigns", ``, http.StatusUnprocessableEntity, "validation_failed", "required"},
 		"malformed JSON":     {"POST", "/campaigns", `{"brief": `, http.StatusBadRequest, "bad_request", ""},
+		"NUL in the brief":   {"POST", "/campaigns", `{"brief": "a\u0000b"}`, http.StatusBadRequest, "bad_request", ""},
 		"unknown campaign":   {"GET", "/campaigns/999", ``, http.StatusNotFound, "not_found", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			req, _ := http.NewRequest(tc.method, api.URL+tc.path, strings.NewReader(tc.body))
-			resp, err := http.DefaultClient.Do(req)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer resp.Body.Close()
-			if resp.StatusCode != tc.status {
-				t.Fatalf("want status %d, got %d", tc.status, resp.StatusCode)
-			}
+			var env envelope
+			request(t, tc.method, api.URL+tc.path, tc.body, tc.status, &env)
 			if tc.code == "" {
 				return
-			}
-			var env envelope
-			if err := json.NewDecoder(resp.Body).Decode(&env); err != nil {
-				t.Fatal(err)
 			}
 			if env.Error.Code != tc.code || env.Error.Message == "" || env.Error.Problems == nil || env.Campaign != nil {
 				t.Fatalf("want code %q, a message, a problems list and a null campaign, got %+v", tc.code, env)

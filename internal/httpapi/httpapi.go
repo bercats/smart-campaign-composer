@@ -46,8 +46,7 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	if problems := briefProblems(in.Brief); problems != nil {
-		writeError(w, http.StatusUnprocessableEntity, "validation_failed", "The brief needs a change.", problems, nil)
+	if !briefOK(w, in.Brief) {
 		return
 	}
 	c, err := campaign.Create(r.Context(), s.db, in.Brief)
@@ -92,11 +91,8 @@ func (s *server) audience(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	if in.Brief != nil {
-		if problems := briefProblems(*in.Brief); problems != nil {
-			writeError(w, http.StatusUnprocessableEntity, "validation_failed", "The brief needs a change.", problems, nil)
-			return
-		}
+	if in.Brief != nil && !briefOK(w, *in.Brief) {
+		return
 	}
 	allowed, err := campaign.AllowedValues(r.Context(), s.db)
 	if err != nil {
@@ -280,6 +276,20 @@ type problem struct {
 }
 
 const briefLimit = 2000 // Unicode code points
+
+// briefOK answers for a brief that cannot be saved, and returns false: 400 when it holds a NUL
+// character, which a Postgres text cannot store, and 422 when it is empty or too long.
+func briefOK(w http.ResponseWriter, brief string) bool {
+	if strings.ContainsRune(brief, 0) {
+		writeError(w, http.StatusBadRequest, "bad_request", "The request could not be read.", nil, nil)
+		return false
+	}
+	if problems := briefProblems(brief); problems != nil {
+		writeError(w, http.StatusUnprocessableEntity, "validation_failed", "The brief needs a change.", problems, nil)
+		return false
+	}
+	return true
+}
 
 // briefProblems checks a brief: not empty after trimming, and within the limit.
 func briefProblems(brief string) []problem {

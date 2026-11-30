@@ -17,18 +17,20 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/bercats/smart-campaign-composer/internal/campaign"
+	"github.com/bercats/smart-campaign-composer/internal/llm"
 	"github.com/bercats/smart-campaign-composer/internal/segment"
 )
 
-type server struct{ db *pgxpool.Pool }
+type server struct {
+	db  *pgxpool.Pool
+	llm llm.Client
+}
 
 // New returns the API's routes. nginx maps /api/ onto them, so the browser sees /api/campaigns.
-func New(db *pgxpool.Pool) http.Handler {
-	s := &server{db: db}
+func New(db *pgxpool.Pool, client llm.Client) http.Handler {
+	s := &server{db: db, llm: client}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
-	})
+	mux.HandleFunc("GET /health", s.health)
 	mux.HandleFunc("POST /campaigns", s.create)
 	mux.HandleFunc("GET /campaigns", s.list)
 	mux.HandleFunc("GET /campaigns/{id}", s.get)
@@ -75,15 +77,22 @@ func (s *server) get(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, c)
 }
 
-// exampleRule stands in for Claude until item 6: the rule of the case's example brief.
-var exampleRule = segment.Rule{Conditions: []segment.Condition{
-	{Field: "city", Op: segment.OpEq, Value: "İstanbul"},
-	{Field: "add_to_cart", Op: segment.OpDid, WithinDays: new(30)},
-	{Field: "purchase", Op: segment.OpDidNot, WithinDays: new(30)},
-}}
+// health says that the api is up and which model layer answers. The demo fake's scenarios are
+// listed only when the fake is what answers, so the page needs to know no marker.
+func (s *server) health(w http.ResponseWriter, _ *http.Request) {
+	health := map[string]any{"status": "ok", "llm": "claude", "scenarios": []llm.Scenario{}}
+	if _, fake := s.llm.(*llm.Demo); fake {
+		health["llm"], health["scenarios"] = "fake", llm.Scenarios
+	}
+	writeJSON(w, http.StatusOK, health)
+}
 
-// audience derives the rule, validates it against the values in the database and stores it.
-// Nothing is saved unless the brief and the rule are both valid.
+// ruleDeadline bounds the whole derivation, every attempt included. It is below the 60 seconds
+// after which nginx gives up on a response that has not started.
+const ruleDeadline = 45 * time.Second
+
+// audience asks the model for a rule, validates it against the values in the database and
+// stores it. Nothing is saved unless the brief and the rule are both valid.
 func (s *server) audience(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Brief *string `json:"brief"` // optional: an edited brief, saved together with its rule
@@ -94,22 +103,65 @@ func (s *server) audience(w http.ResponseWriter, r *http.Request) {
 	if in.Brief != nil && !briefOK(w, *in.Brief) {
 		return
 	}
+	id := pathID(r)
+	c, err := campaign.Get(r.Context(), s.db, id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if !campaign.CanDeriveAudience(c.Status) {
+		conflict(w, c) // before the model is asked: its rule could not be stored
+		return
+	}
 	allowed, err := campaign.AllowedValues(r.Context(), s.db)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	rule := exampleRule
-	if found := segment.Validate(rule, allowed); found != nil {
-		problems := make([]problem, len(found))
-		for i, p := range found {
-			problems[i] = problem{Code: string(p.Code), Message: p.Message}
-		}
-		writeError(w, http.StatusUnprocessableEntity, "rule_invalid", "The brief could not be turned into an audience.", problems, nil)
+	brief := c.Brief
+	if in.Brief != nil {
+		brief = *in.Brief
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), ruleDeadline)
+	defer cancel()
+	rule, err := llm.Rule(ctx, s.llm, brief, allowed)
+	if err != nil {
+		ruleFailed(w, r, err)
 		return
 	}
-	id := pathID(r)
 	s.answer(w, r, id, campaign.DeriveAudience(r.Context(), s.db, id, in.Brief, rule))
+}
+
+// ruleFailed answers for a rule that could not be had, in the codes of docs/API.md.
+func ruleFailed(w http.ResponseWriter, r *http.Request, err error) {
+	var failed *llm.Failed
+	switch {
+	case r.Context().Err() != nil:
+		// The client left. Nobody reads an answer.
+	case errors.As(err, &failed):
+		// The marketer is shown why the last attempt was refused. Every attempt is in the log.
+		slog.Info("no valid rule", "attempts", failed.Attempts)
+		var problems []problem
+		for _, reason := range failed.Attempts[len(failed.Attempts)-1] {
+			var p segment.Problem
+			switch {
+			case errors.As(reason, &p):
+				problems = append(problems, problem{Code: string(p.Code), Message: p.Message})
+			case errors.Is(reason, llm.ErrTruncated):
+				problems = append(problems, problem{Code: "truncated", Message: "Claude's reply was cut off before it was complete."})
+			default:
+				problems = append(problems, problem{Code: "invalid_reply", Message: "Claude's reply was not a rule."})
+			}
+		}
+		writeError(w, http.StatusUnprocessableEntity, "rule_invalid", "The brief could not be turned into an audience.", problems, nil)
+	case errors.Is(err, llm.ErrRefused):
+		writeError(w, http.StatusUnprocessableEntity, "llm_refused", "Claude declined to work on this brief. Try wording it differently.", nil, nil)
+	case errors.Is(err, llm.ErrUnavailable), errors.Is(err, context.DeadlineExceeded):
+		slog.Error("the model is unavailable", "err", err)
+		writeError(w, http.StatusBadGateway, "llm_unavailable", "Claude could not be reached. Try again in a moment.", nil, nil)
+	default:
+		fail(w, err)
+	}
 }
 
 func (s *server) approve(w http.ResponseWriter, r *http.Request) {
@@ -136,7 +188,7 @@ func (s *server) answer(w http.ResponseWriter, r *http.Request, id int64, change
 	writeJSON(w, http.StatusOK, c)
 }
 
-// fakeContent stands in for Claude until item 6.
+// fakeContent stands in for the model until item 7 streams and validates the copy.
 var fakeContent = campaign.Content{
 	SMS:          "Merhaba {{first_name}}, sepetindeki ürünler seni bekliyor! %30 indirim fırsatını kaçırma.",
 	EmailSubject: "Sepetin için %30 indirim seni bekliyor",

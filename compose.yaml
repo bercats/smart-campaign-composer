@@ -38,6 +38,12 @@ services:
     environment:
       DATABASE_URL: *database-url
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # Empty means the default: see .env.example.
+      LLM_PROVIDER: ${LLM_PROVIDER:-}
+      ANTHROPIC_MODEL_RULE: ${ANTHROPIC_MODEL_RULE:-}
+      ANTHROPIC_MODEL_CONTENT: ${ANTHROPIC_MODEL_CONTENT:-}
+      ANTHROPIC_EFFORT_RULE: ${ANTHROPIC_EFFORT_RULE:-}
+      ANTHROPIC_EFFORT_CONTENT: ${ANTHROPIC_EFFORT_CONTENT:-}
     depends_on: &migrated
       db:
         condition: service_healthy

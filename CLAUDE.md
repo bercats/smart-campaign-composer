@@ -7,7 +7,7 @@ Take-home case. A marketer's brief becomes an audience and SMS and email copy th
 - API shapes: `docs/API.md` (written in work item 3)
 - Reasons: `DECISIONS.md`
 
-**Status.** The flow runs end to end. The audience is real (item 5); the rule and the copy are still canned, and approval still queues every user. The status of every item is in `docs/PLAN.md`. The commands and paths below are the target. If one does not exist yet, the current work item creates it. If one stops being true, fix this file in the same change.
+**Status.** The flow runs end to end. The audience is real (item 5) and its rule comes from Claude, or from the demo fake when no key is set (item 6). The copy is still canned, and approval still queues every user. The status of every item is in `docs/PLAN.md`. The commands and paths below are the target. If one does not exist yet, the current work item creates it. If one stops being true, fix this file in the same change.
 
 ## Commands
 

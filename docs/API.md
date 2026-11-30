@@ -55,9 +55,9 @@ The shapes on which the frontend and the backend meet. A change to a request, re
 | `generating` | 409 | A generation is running for this campaign. |
 | `audience_empty` | 409 | Nobody is reachable on any channel. |
 | `validation_failed` | 422 | A field of the request breaks a rule. `problems` says which. |
-| `rule_invalid` | 422 | Claude could not turn the brief into a valid rule in three attempts. `problems` lists the reasons. |
+| `rule_invalid` | 422 | Claude could not turn the brief into a valid rule in three attempts, or its reply was cut off twice. `problems` lists the last attempt's reasons. |
 | `llm_refused` | 422 | Claude declined the brief. |
-| `llm_unavailable` | 502 | Claude could not be reached, timed out, or rejected the key. |
+| `llm_unavailable` | 502 | Claude could not be reached, answered with an error, timed out, or rejected the key. Deriving the audience gives up after 45 seconds, all attempts included. |
 | `internal` | 500 | Anything else. The detail is logged, not returned. |
 
 ### Problem
@@ -85,6 +85,7 @@ One broken rule. Every problem is reported together, never only the first.
 | `unknown_variable` | content fields | A `{{variable}}` that is not on the whitelist. The whitelist is `{{first_name}}`; a new variable is a change to this contract. |
 | `malformed_variable` | content fields | Unbalanced or broken braces. |
 | `truncated` | `null` | Claude's reply was cut off before it was complete. |
+| `invalid_reply` | `null` | Claude's reply was not the JSON that was asked for. Structured outputs rule this out for a complete reply, so it is a safeguard. |
 | `unknown_field`, `operator_not_allowed`, `wrong_value_type`, `value_not_allowed`, `days_out_of_range`, `no_conditions`, `too_many_conditions` | `null` | The rule Claude produced was rejected. Item 5 owns these codes. The UI shows only `message`. |
 
 ## The campaign
@@ -275,7 +276,8 @@ One content generation runs per campaign at a time.
 
 - 200 when the database answers, 503 with `"status": "unavailable"` when it does not.
 - `llm` is `claude` or `fake`. The page shows the demo banner when it is `fake`.
-- `scenarios` is the demo fake's list: a label and a ready-made brief that triggers one state (a retry, three failures, nobody to send to, a "not applied" warning, and so on). It is empty when `llm` is `claude`. The page offers them in the banner and never needs to know the markers. Item 6 owns the list.
+- `scenarios` is the demo fake's list: a label and a ready-made brief that triggers one state. It is empty when `llm` is `claude`. The page offers them in the banner and never needs to know the markers. There are four: "Messages need a second attempt", "Messages fail three times", "Nobody to send to" and "Part of the brief can't be applied". Each brief ends in a visible marker such as `[demo: nobody]`.
+- `llm` follows `LLM_PROVIDER`: `auto` (the default) is `claude` when `ANTHROPIC_API_KEY` is set and `fake` when it is not. With `claude` and no key the api does not start.
 - The worker and the mock provider have their own `/health`, and the api and worker serve `/metrics` in Prometheus format. None of them is proxied to the browser.
 
 ### POST /campaigns
@@ -303,9 +305,9 @@ Request: empty, or `{ "brief": "…" }` to replace the brief first.
 
 - **200** with the campaign, `status: "audience_ready"`, with `rule` and `audience`. Called from `content_ready`, it also discards the content.
 - **422** `validation_failed`: the new brief is empty or too long.
-- **422** `rule_invalid`: no valid rule in three attempts. `problems` holds the last attempt's reasons.
+- **422** `rule_invalid`: no valid rule in three attempts, or a reply that was cut off twice. `problems` holds the last attempt's reasons.
 - **422** `llm_refused`. **502** `llm_unavailable`.
-- **409** `wrong_status` from `sending` on, or `generating`.
+- **409** `wrong_status` from `sending` on, or `generating`. The status is checked before Claude is asked, so this costs no call.
 
 **On any error nothing is saved.** The campaign keeps its brief, rule, content and status, and the page keeps the edited text in its editor. A failure is not stored either, so after a refresh a draft is simply a draft.
 
@@ -438,14 +440,13 @@ The skeleton (item 1) predates this contract. Each difference is applied by the 
 | | | `completed_at` | 11 |
 | | | `delivery` | 12 |
 | List | Summaries, newest 50, without `delivery` | The delivery totals | 12 |
-| Derive audience | The rule of the case's example brief, whatever the brief says. `rule_invalid` only when no user lives in İstanbul | Claude's rule in up to three attempts; the Claude errors | 6 |
-| | | 409 `generating` | 7 |
+| Derive audience | No lease | 409 `generating` | 7 |
 | Generate content | `delta` and `failed` events; `audience_ready` only; no lease | The five events; `note`; the lease; `content_ready` too; `audience_empty` | 7 |
 | Check, save, email preview | Missing | As above. The real layout replaces the placeholder in item 15 | 7 |
 | Approve | No body. Queues every user on both channels, whatever the rule and the consent | `content_version`; `audience_empty`; the rule's audience, with `skipped` rows by consent | 9 |
 | Cancel | Missing | As above | 9 |
 | Events | `{status, counts}`; never closes | `{status, completed_at, delivery}`; closes after sending | 12 |
-| Health | `{status}` | `llm`, `scenarios`, 503 without the database | 6, 12 |
+| Health | `{status, llm, scenarios}`, always 200 | 503 without the database | 12 |
 | Schema | | `generating_until` | 7 |
 | | | `approved_at` | 9 |
 | | | `completed_at`; `last_error` holds a failure reason code for failed rows | 11 |

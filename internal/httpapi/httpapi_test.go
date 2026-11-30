@@ -5,6 +5,8 @@ package httpapi_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -14,7 +16,12 @@ import (
 	"github.com/bercats/smart-campaign-composer/internal/campaign"
 	"github.com/bercats/smart-campaign-composer/internal/db"
 	"github.com/bercats/smart-campaign-composer/internal/httpapi"
+	"github.com/bercats/smart-campaign-composer/internal/llm"
 )
+
+// demo is the model layer of a run without a key, with no delay: for any brief without a
+// marker it writes the rule of the case's example brief.
+var demo = &llm.Demo{}
 
 // envelope is the error body of docs/API.md.
 type envelope struct {
@@ -36,7 +43,7 @@ type envelope struct {
 // Errors that need no campaign state answer with the envelope, and a brief is measured in
 // code points: 2,000 two-byte letters fit, 2,001 do not.
 func TestErrorsUseTheEnvelope(t *testing.T) {
-	api := httptest.NewServer(httpapi.New(db.Open(t)))
+	api := httptest.NewServer(httpapi.New(db.Open(t), demo))
 	defer api.Close()
 
 	for name, tc := range map[string]struct {
@@ -109,7 +116,7 @@ func request(t *testing.T, method, url, body string, wantStatus int, out any) {
 func TestAudienceCanBeDerivedAgainUntilApproval(t *testing.T) {
 	pool := db.Open(t)
 	ctx := context.Background()
-	api := httptest.NewServer(httpapi.New(pool))
+	api := httptest.NewServer(httpapi.New(pool, demo))
 	defer api.Close()
 	audience := api.URL + "/campaigns/1/audience"
 	saveContent := func() {
@@ -196,10 +203,11 @@ func TestAudienceCanBeDerivedAgainUntilApproval(t *testing.T) {
 }
 
 // The rule is checked against the values in the database before it is stored. With nobody in
-// İstanbul the example rule is refused, with the validator's reason, and nothing is saved.
+// İstanbul the demo's rule is refused on every attempt, and the answer carries the validator's
+// reason. Nothing is saved.
 func TestAudienceRefusesARuleWithAValueTheDatabaseDoesNotHave(t *testing.T) {
 	pool := db.Open(t)
-	api := httptest.NewServer(httpapi.New(pool))
+	api := httptest.NewServer(httpapi.New(pool, demo))
 	defer api.Close()
 	if _, err := pool.Exec(context.Background(), `UPDATE users SET city = 'Bursa' WHERE city = 'İstanbul'`); err != nil {
 		t.Fatal(err)
@@ -216,5 +224,148 @@ func TestAudienceRefusesARuleWithAValueTheDatabaseDoesNotHave(t *testing.T) {
 	request(t, "GET", api.URL+"/campaigns/1", ``, http.StatusOK, &c)
 	if c.Status != "draft" || c.Brief != "first" || c.Rule != nil {
 		t.Fatalf("a refused rule changed the campaign: %+v", c)
+	}
+}
+
+// The rule comes from the model through the validation loop: a reply the validator refuses is
+// sent back with its reasons, and the reply it accepts is stored and described.
+func TestAudienceIsTheModelsValidatedRule(t *testing.T) {
+	pool := db.Open(t)
+	model := &llm.Scripted{Replies: []llm.Reply{
+		{Text: `{"conditions":[{"field":"city","op":"eq","value":"Atlantis","within_days":null}],"unmapped":[]}`},
+		{Text: `{"conditions":[{"field":"city","op":"in","value":["Ankara","İzmir"],"within_days":null}],"unmapped":["premium üyeler"]}`},
+	}}
+	api := httptest.NewServer(httpapi.New(pool, model))
+	defer api.Close()
+
+	var c campaign.Campaign
+	request(t, "POST", api.URL+"/campaigns", `{"brief": "first"}`, http.StatusCreated, nil)
+	request(t, "POST", api.URL+"/campaigns/1/audience", `{"brief": "Ankara ve İzmir'deki premium üyeler"}`, http.StatusOK, &c)
+	if c.Status != "audience_ready" || len(c.Rule.Conditions) != 1 || c.Rule.Conditions[0].Text != "Live in Ankara or İzmir" ||
+		!slices.Equal(c.Rule.Unmapped, []string{"premium üyeler"}) || c.Audience.Matched != 2 {
+		t.Fatalf("status %s, rule %+v, audience %+v", c.Status, c.Rule, c.Audience)
+	}
+	// The model was given the edited brief and the cities of the database, and on the second
+	// call the reply it had written and why it was refused.
+	if len(model.RuleRequests) != 2 {
+		t.Fatalf("the model was asked %d times, want 2", len(model.RuleRequests))
+	}
+	first, second := model.RuleRequests[0], model.RuleRequests[1]
+	schema, _ := json.Marshal(first.Schema)
+	if first.Brief != "Ankara ve İzmir'deki premium üyeler" || !strings.Contains(string(schema), `"enum":["Ankara","İstanbul","İzmir"]`) {
+		t.Errorf("first request: brief %q, schema %s", first.Brief, schema)
+	}
+	if !strings.Contains(second.Rejected, "Atlantis") || len(second.Feedback) != 1 || !strings.Contains(second.Feedback[0], "Atlantis") {
+		t.Errorf("second request: rejected %q, feedback %q", second.Rejected, second.Feedback)
+	}
+
+	// With no body the stored brief is what the model reads.
+	model.Replies = []llm.Reply{{Text: `{"conditions":[{"field":"purchase","op":"did","value":null,"within_days":90}],"unmapped":[]}`}}
+	request(t, "POST", api.URL+"/campaigns/1/audience", ``, http.StatusOK, &c)
+	if got := model.RuleRequests[2].Brief; got != "Ankara ve İzmir'deki premium üyeler" || c.Audience.Matched != 2 {
+		t.Errorf("brief %q, matched %d", got, c.Audience.Matched)
+	}
+
+	// Once the rule is frozen the model is not asked at all.
+	if err := campaign.SaveContent(context.Background(), pool, 1, campaign.Content{SMS: "s", EmailSubject: "s", EmailBody: "b"}); err != nil {
+		t.Fatal(err)
+	}
+	request(t, "POST", api.URL+"/campaigns/1/approve", ``, http.StatusOK, nil)
+	request(t, "POST", api.URL+"/campaigns/1/audience", ``, http.StatusConflict, nil)
+	if len(model.RuleRequests) != 3 {
+		t.Errorf("a sending campaign cost a model call: %d requests", len(model.RuleRequests))
+	}
+}
+
+// Each way the model can fail has its code, and none of them saves anything.
+func TestAudienceAnswersForTheModelsFailures(t *testing.T) {
+	pool := db.Open(t)
+	empty := `{"conditions":[],"unmapped":[]}`
+	atlantis := `{"conditions":[{"field":"city","op":"eq","value":"Atlantis","within_days":null}],"unmapped":[]}`
+	id := 0
+	for name, tc := range map[string]struct {
+		replies  []llm.Reply
+		status   int
+		code     string
+		problems []string // the codes of the last attempt's reasons
+	}{
+		"refused":                     {[]llm.Reply{{Err: llm.ErrRefused}}, http.StatusUnprocessableEntity, "llm_refused", nil},
+		"unavailable":                 {[]llm.Reply{{Err: fmt.Errorf("%w: status 529", llm.ErrUnavailable)}}, http.StatusBadGateway, "llm_unavailable", nil},
+		"three replies refused":       {[]llm.Reply{{Text: empty}, {Text: empty}, {Text: atlantis}}, http.StatusUnprocessableEntity, "rule_invalid", []string{"value_not_allowed"}},
+		"cut off twice":               {[]llm.Reply{{Err: llm.ErrTruncated}, {Err: llm.ErrTruncated}}, http.StatusUnprocessableEntity, "rule_invalid", []string{"truncated"}},
+		"a reply that is not a rule":  {[]llm.Reply{{Text: "no"}, {Text: "no"}, {Text: "no"}}, http.StatusUnprocessableEntity, "rule_invalid", []string{"invalid_reply"}},
+		"an error nobody planned for": {[]llm.Reply{{Err: errors.New("boom")}}, http.StatusInternalServerError, "internal", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			api := httptest.NewServer(httpapi.New(pool, &llm.Scripted{Replies: tc.replies}))
+			defer api.Close()
+			id++
+			campaignURL := fmt.Sprintf("%s/campaigns/%d", api.URL, id)
+			request(t, "POST", api.URL+"/campaigns", `{"brief": "first"}`, http.StatusCreated, nil)
+
+			var env envelope
+			request(t, "POST", campaignURL+"/audience", `{"brief": "second"}`, tc.status, &env)
+			codes := []string{}
+			for _, p := range env.Error.Problems {
+				codes = append(codes, p.Code)
+				if p.Field != nil {
+					t.Errorf("a rule problem belongs to no field, got %q", *p.Field)
+				}
+			}
+			if env.Error.Code != tc.code || env.Error.Message == "" || !slices.Equal(codes, append([]string{}, tc.problems...)) {
+				t.Fatalf("want %s with problems %v, got %+v", tc.code, tc.problems, env.Error)
+			}
+			var c campaign.Campaign
+			request(t, "GET", campaignURL, ``, http.StatusOK, &c)
+			if c.Status != "draft" || c.Brief != "first" || c.Rule != nil {
+				t.Fatalf("a failure changed the campaign: %+v", c)
+			}
+		})
+	}
+}
+
+// Without a key, /health names the fake and lists its scenarios, and the two audience
+// scenarios produce their state: nobody to send to, and a part of the brief that is not applied.
+func TestDemoScenarios(t *testing.T) {
+	api := httptest.NewServer(httpapi.New(db.Open(t), demo))
+	defer api.Close()
+
+	var health struct {
+		Status, LLM string
+		Scenarios   []llm.Scenario
+	}
+	request(t, "GET", api.URL+"/health", ``, http.StatusOK, &health)
+	if health.Status != "ok" || health.LLM != "fake" || len(health.Scenarios) != 4 {
+		t.Fatalf("health: %+v", health)
+	}
+	for i, scenario := range health.Scenarios {
+		if scenario.Label == "" {
+			t.Fatalf("scenario %d has no label", i)
+		}
+		var c campaign.Campaign
+		body, _ := json.Marshal(map[string]string{"brief": scenario.Brief})
+		request(t, "POST", api.URL+"/campaigns", string(body), http.StatusCreated, &c)
+		request(t, "POST", fmt.Sprintf("%s/campaigns/%d/audience", api.URL, c.ID), ``, http.StatusOK, &c)
+		wantMatched, wantUnmapped := int64(3), 0 // the fixture's cohort of the example brief
+		switch scenario.Label {
+		case "Nobody to send to":
+			wantMatched = 0
+		case "Part of the brief can't be applied":
+			wantUnmapped = 1
+		}
+		if c.Status != "audience_ready" || c.Audience.Matched != wantMatched || len(c.Rule.Unmapped) != wantUnmapped {
+			t.Errorf("%s: status %s, matched %d, unmapped %q", scenario.Label, c.Status, c.Audience.Matched, c.Rule.Unmapped)
+		}
+	}
+}
+
+// With a real model behind it, /health lists no scenario, as an empty list and not null.
+func TestHealthWithAModel(t *testing.T) {
+	api := httptest.NewServer(httpapi.New(db.Open(t), &llm.Scripted{}))
+	defer api.Close()
+	var health map[string]any
+	request(t, "GET", api.URL+"/health", ``, http.StatusOK, &health)
+	if scenarios, isList := health["scenarios"].([]any); health["llm"] != "claude" || !isList || len(scenarios) != 0 {
+		t.Fatalf("health: %v", health)
 	}
 }

@@ -108,6 +108,12 @@ func List(ctx context.Context, db *pgxpool.Pool) ([]Summary, error) {
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Summary])
 }
 
+// CanDeriveAudience reports whether DeriveAudience is allowed in this status. The handler asks
+// before it pays for a model call. The UPDATE in DeriveAudience still decides a race.
+func CanDeriveAudience(status string) bool {
+	return status == "draft" || status == "audience_ready" || status == "content_ready"
+}
+
 // DeriveAudience stores a rule that segment.Validate accepted and moves the campaign to
 // audience_ready. It is allowed again from audience_ready, and from content_ready, where it
 // discards the content written for the old audience. A brief that is not nil replaces the

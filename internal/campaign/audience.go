@@ -2,8 +2,8 @@ package campaign
 
 import (
 	"context"
-	"errors"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/bercats/smart-campaign-composer/internal/segment"
@@ -33,8 +33,6 @@ type Person struct {
 	EmailConsent bool   `json:"email_consent"`
 }
 
-var errNotImplemented = errors.New("campaign: not implemented")
-
 // CountAudience counts the users the rule matches, as they are in the database now. Nothing is
 // stored. Consent is applied here, per channel, and never by the rule: a matched user without
 // SMS consent counts in SMS.NoConsent and can still count in Email.Reachable.
@@ -43,5 +41,53 @@ var errNotImplemented = errors.New("campaign: not implemented")
 // statement timeout. A rule that segment.Compile refuses returns its error, for which
 // errors.Is(err, segment.ErrInvalid) holds.
 func CountAudience(ctx context.Context, db *pgxpool.Pool, rule segment.Rule) (Audience, error) {
-	return Audience{}, errNotImplemented
+	matching, args, err := segment.Compile(rule)
+	if err != nil {
+		return Audience{}, err
+	}
+	var a Audience
+	// Read only, so a rule can change nothing even if the compiler were wrong. Repeatable read,
+	// so the counts and the sample are taken from one snapshot.
+	err = pgx.BeginTxFunc(ctx, db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SET LOCAL statement_timeout = 5000`); err != nil { // milliseconds
+			return err
+		}
+		// The compiled query returns each matching id once, and users is read once per id, so a
+		// user with many events is counted once.
+		var sms, email int64
+		err := tx.QueryRow(ctx, `
+			SELECT count(*), count(*) FILTER (WHERE sms_consent), count(*) FILTER (WHERE email_consent)
+			FROM users WHERE id IN (`+matching+`)`, args...).Scan(&a.Matched, &sms, &email)
+		if err != nil {
+			return err
+		}
+		a.SMS = Reach{Reachable: sms, NoConsent: a.Matched - sms}
+		a.Email = Reach{Reachable: email, NoConsent: a.Matched - email}
+
+		rows, _ := tx.Query(ctx, `
+			SELECT first_name, city, sms_consent, email_consent
+			FROM users WHERE id IN (`+matching+`) ORDER BY id LIMIT 5`, args...)
+		a.Sample, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Person]) // empty, not nil, without rows
+		return err
+	})
+	return a, err
+}
+
+// AllowedValues loads what segment.Validate checks values against: for each Attribute field
+// of the catalog, the values present in users.
+func AllowedValues(ctx context.Context, db *pgxpool.Pool) (segment.Values, error) {
+	values := segment.Values{}
+	for _, f := range segment.Catalog {
+		if f.Kind != segment.Attribute {
+			continue
+		}
+		// Column is a constant of the catalog, never part of a rule.
+		rows, _ := db.Query(ctx, `SELECT DISTINCT `+f.Column+` FROM users ORDER BY 1`)
+		list, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return nil, err
+		}
+		values[f.Name] = list
+	}
+	return values, nil
 }

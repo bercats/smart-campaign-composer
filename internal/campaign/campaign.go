@@ -9,6 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/bercats/smart-campaign-composer/internal/segment"
 )
 
 var (
@@ -25,20 +27,35 @@ type Content struct {
 }
 
 type Campaign struct {
-	ID            int64     `json:"id"`
-	Brief         string    `json:"brief"`
-	Status        string    `json:"status"`
-	AudienceCount *int64    `json:"audience_count"` // null while the campaign is a draft
-	Content       *Content  `json:"content"`        // null until content is generated
-	CreatedAt     time.Time `json:"created_at"`
+	ID     int64  `json:"id"`
+	Brief  string `json:"brief"`
+	Status string `json:"status"`
+	Rule   *Rule  `json:"rule"` // null until an audience is derived
+	// Audience is null when Rule is. It is never stored: Get recounts it from the rule.
+	Audience  *Audience `json:"audience"`
+	Content   *Content  `json:"content"` // null until content is generated
+	CreatedAt time.Time `json:"created_at"`
 }
 
-// The skeleton's hardcoded rule matches every user, so the audience is a plain count.
-const selectCampaigns = `
-	SELECT id, brief, status,
-	       CASE WHEN status <> 'draft' THEN (SELECT count(*) FROM users) END,
-	       content, created_at
-	FROM campaigns`
+// Rule is a stored rule as the API shows it.
+type Rule struct {
+	Conditions []Condition `json:"conditions"`
+	Unmapped   []string    `json:"unmapped"`
+}
+
+// Condition is a stored condition with the sentence fragment the UI renders for it.
+type Condition struct {
+	segment.Condition
+	Text string `json:"text"`
+}
+
+// Summary is a campaign in the list.
+type Summary struct {
+	ID        int64     `json:"id"`
+	Brief     string    `json:"brief"`
+	Status    string    `json:"status"`
+	CreatedAt time.Time `json:"created_at"`
+}
 
 func Create(ctx context.Context, db *pgxpool.Pool, brief string) (Campaign, error) {
 	var id int64
@@ -48,26 +65,58 @@ func Create(ctx context.Context, db *pgxpool.Pool, brief string) (Campaign, erro
 	return Get(ctx, db, id)
 }
 
+// Get returns the campaign with its rule described and its audience counted as the database
+// is now.
 func Get(ctx context.Context, db *pgxpool.Pool, id int64) (Campaign, error) {
-	rows, _ := db.Query(ctx, selectCampaigns+` WHERE id = $1`, id)
-	c, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[Campaign])
+	var c Campaign
+	var rule *segment.Rule
+	err := db.QueryRow(ctx, `SELECT id, brief, status, rule, content, created_at FROM campaigns WHERE id = $1`, id).
+		Scan(&c.ID, &c.Brief, &c.Status, &rule, &c.Content, &c.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Campaign{}, ErrNotFound
 	}
-	return c, err
+	if err != nil || rule == nil {
+		return c, err
+	}
+	audience, err := CountAudience(ctx, db, *rule)
+	if err != nil {
+		return Campaign{}, err
+	}
+	c.Audience = &audience
+	c.Rule = &Rule{Unmapped: append([]string{}, rule.Unmapped...)} // [] in JSON, never null
+	for _, cond := range rule.Conditions {
+		c.Rule.Conditions = append(c.Rule.Conditions, Condition{Condition: cond, Text: segment.Describe(cond)})
+	}
+	return c, nil
 }
 
-func List(ctx context.Context, db *pgxpool.Pool) ([]Campaign, error) {
-	rows, _ := db.Query(ctx, selectCampaigns+` ORDER BY id DESC`)
-	return pgx.CollectRows(rows, pgx.RowToStructByPos[Campaign])
+// Status returns only the campaign's status. The dashboard stream reads it every second and
+// needs no audience.
+func Status(ctx context.Context, db *pgxpool.Pool, id int64) (string, error) {
+	var status string
+	err := db.QueryRow(ctx, `SELECT status FROM campaigns WHERE id = $1`, id).Scan(&status)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return status, err
 }
 
-// DeriveAudience moves a draft to audience_ready.
-// shortcut: stores an empty placeholder rule that matches everyone; item 5 stores the derived rule.
-func DeriveAudience(ctx context.Context, db *pgxpool.Pool, id int64) error {
-	return transition(ctx, db,
-		`UPDATE campaigns SET rule = '{"conditions": []}', status = 'audience_ready', updated_at = now()
-		 WHERE id = $1 AND status = 'draft'`, id)
+// List returns the newest campaigns, at most 50. A summary carries no audience, so listing
+// runs no audience query.
+func List(ctx context.Context, db *pgxpool.Pool) ([]Summary, error) {
+	rows, _ := db.Query(ctx, `SELECT id, brief, status, created_at FROM campaigns ORDER BY id DESC LIMIT 50`)
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[Summary])
+}
+
+// DeriveAudience stores a rule that segment.Validate accepted and moves the campaign to
+// audience_ready. It is allowed again from audience_ready, and from content_ready, where it
+// discards the content written for the old audience. A brief that is not nil replaces the
+// campaign's in the same statement, so the stored rule always belongs to the stored brief.
+func DeriveAudience(ctx context.Context, db *pgxpool.Pool, id int64, brief *string, rule segment.Rule) error {
+	return transition(ctx, db, `
+		UPDATE campaigns
+		SET rule = $2, brief = COALESCE($3, brief), content = NULL, status = 'audience_ready', updated_at = now()
+		WHERE id = $1 AND status IN ('draft', 'audience_ready', 'content_ready')`, id, rule, brief)
 }
 
 // SaveContent stores generated content and moves audience_ready to content_ready.
@@ -79,6 +128,7 @@ func SaveContent(ctx context.Context, db *pgxpool.Pool, id int64, content Conten
 
 // Approve moves content_ready to sending and queues one message per user and channel.
 // Both happen in one transaction, so a campaign is never sending without its messages.
+// shortcut: queues every user, not the rule's audience, and ignores consent; item 9 materializes from the compiled rule.
 func Approve(ctx context.Context, db *pgxpool.Pool, id int64) error {
 	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		err := transition(ctx, tx, `UPDATE campaigns SET status = 'sending', updated_at = now() WHERE id = $1 AND status = 'content_ready'`, id)

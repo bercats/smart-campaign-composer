@@ -75,7 +75,23 @@ addEventListener('pageshow', () => run())
     <h1>Campaign #{{ campaign.id }}</h1>
     <p>Brief: {{ campaign.brief }}</p>
     <p>Status: {{ status }}</p>
-    <p v-if="campaign.audience_count !== null">Audience: {{ campaign.audience_count }} users</p>
+    <template v-if="campaign.rule && campaign.audience">
+      <p>People who:</p>
+      <ul>
+        <li v-for="(condition, i) in campaign.rule.conditions" :key="i">{{ condition.text }}</li>
+      </ul>
+      <p v-if="campaign.rule.unmapped.length">Not used for the audience: {{ campaign.rule.unmapped.join('; ') }}</p>
+      <p>
+        Audience: {{ campaign.audience.matched }} matched. SMS reaches {{ campaign.audience.sms.reachable }} ({{
+          campaign.audience.sms.no_consent
+        }}
+        without consent), email reaches {{ campaign.audience.email.reachable }} ({{ campaign.audience.email.no_consent }}
+        without consent).
+      </p>
+      <p v-if="campaign.audience.sample.length">
+        For example: {{ campaign.audience.sample.map((person) => `${person.first_name} (${person.city})`).join(', ') }}
+      </p>
+    </template>
 
     <dl v-if="content">
       <dt>SMS</dt>

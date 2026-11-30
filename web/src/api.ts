@@ -1,4 +1,4 @@
-// Client for the skeleton API. The shapes follow the Go structs until docs/API.md fixes them.
+// Client for the API. The shapes are those of docs/API.md, as far as the backend has them.
 
 export interface Content {
   sms: string
@@ -6,14 +6,34 @@ export interface Content {
   email_body: string
 }
 
+export interface Rule {
+  conditions: { text: string }[] // the page renders only the text
+  unmapped: string[]
+}
+
+export interface Reach {
+  reachable: number
+  no_consent: number
+}
+
+export interface Audience {
+  matched: number
+  sms: Reach
+  email: Reach
+  sample: { first_name: string; city: string; sms_consent: boolean; email_consent: boolean }[]
+}
+
 export interface Campaign {
   id: number
   brief: string
   status: 'draft' | 'audience_ready' | 'content_ready' | 'sending' | 'completed'
-  audience_count: number | null
+  rule: Rule | null
+  audience: Audience | null // null when rule is
   content: Content | null
   created_at: string
 }
+
+export type Summary = Pick<Campaign, 'id' | 'brief' | 'status' | 'created_at'>
 
 export interface Snapshot {
   status: Campaign['status']
@@ -39,7 +59,7 @@ async function errorMessage(res: Response): Promise<string> {
   return body?.error?.message ?? `${res.status} ${res.statusText}`
 }
 
-export const listCampaigns = () => call<Campaign[]>('GET', '/campaigns')
+export const listCampaigns = () => call<Summary[]>('GET', '/campaigns')
 export const getCampaign = (id: string) => call<Campaign>('GET', `/campaigns/${id}`)
 export const createCampaign = (brief: string) => call<Campaign>('POST', '/campaigns', { brief })
 export const deriveAudience = (id: string | number) => call<Campaign>('POST', `/campaigns/${id}/audience`)

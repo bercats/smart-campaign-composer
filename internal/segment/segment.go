@@ -4,7 +4,14 @@
 // only a key into the catalog, and every value travels as a query argument.
 package segment
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+)
 
 const (
 	// MaxConditions is the most conditions a rule may hold. The least is one.
@@ -104,8 +111,6 @@ func (p Problem) Error() string { return p.Message }
 // ErrInvalid is returned by Compile for a rule it refuses.
 var ErrInvalid = errors.New("segment: the rule is not valid")
 
-var errNotImplemented = errors.New("segment: not implemented")
-
 // Validate returns every problem of the rule. An empty result means the rule is valid.
 //
 // Problems of the whole rule come first, with Condition -1:
@@ -128,7 +133,97 @@ var errNotImplemented = errors.New("segment: not implemented")
 //     in allowed allows no value.
 //     DaysOutOfRange, for an Event field: WithinDays is below MinDays or above MaxDays.
 func Validate(r Rule, allowed Values) []Problem {
+	var problems []Problem
+	if p := checkSize(r); p != nil {
+		problems = append(problems, *p)
+	}
+	for i, c := range r.Conditions {
+		f, values, p := check(c)
+		if p == nil {
+			for _, v := range values {
+				if !slices.Contains(allowed[f.Name], v) {
+					p = &Problem{Code: ValueNotAllowed, Message: fmt.Sprintf("No user has the %s %q.", f.Name, v)}
+					break
+				}
+			}
+		}
+		if p != nil {
+			p.Condition = i
+			problems = append(problems, *p)
+		}
+	}
+	return problems
+}
+
+// checkSize is the check of the whole rule.
+func checkSize(r Rule) *Problem {
+	switch n := len(r.Conditions); {
+	case n == 0:
+		return &Problem{Code: NoConditions, Condition: -1, Message: "The rule has no condition. It needs at least one."}
+	case n > MaxConditions:
+		return &Problem{Code: TooManyConditions, Condition: -1,
+			Message: fmt.Sprintf("The rule has %d conditions. It can hold at most %d.", n, MaxConditions)}
+	}
 	return nil
+}
+
+// check runs checks 1 to 3 and the days range on one condition: everything that needs no
+// database values. Validate, Compile and Describe all go through it, so they cannot disagree.
+// values holds the Value of an Attribute condition as strings.
+func check(c Condition) (f Field, values []string, p *Problem) {
+	i := slices.IndexFunc(Catalog, func(f Field) bool { return f.Name == c.Field })
+	if i < 0 {
+		names := make([]string, len(Catalog))
+		for i, f := range Catalog {
+			names[i] = f.Name
+		}
+		return f, nil, &Problem{Code: UnknownField,
+			Message: fmt.Sprintf("There is no field %q. The fields are %s.", c.Field, strings.Join(names, ", "))}
+	}
+	f = Catalog[i]
+	if !slices.Contains(f.Ops, c.Op) {
+		return f, nil, &Problem{Code: OperatorNotAllowed,
+			Message: fmt.Sprintf("The field %s does not take the operator %q. It takes %s.", f.Name, c.Op, strings.Join(f.Ops, " or "))}
+	}
+
+	ok := false
+	switch c.Op {
+	case OpEq:
+		var s string
+		s, ok = c.Value.(string)
+		values = []string{s}
+		ok = ok && c.WithinDays == nil
+	case OpIn:
+		switch list := c.Value.(type) {
+		case []string:
+			values, ok = slices.Clone(list), true
+		case []any:
+			ok = true
+			for _, e := range list {
+				s, isString := e.(string)
+				ok = ok && isString
+				values = append(values, s)
+			}
+		}
+		ok = ok && len(values) > 0 && c.WithinDays == nil
+	case OpDid, OpDidNot:
+		ok = c.Value == nil && c.WithinDays != nil
+	}
+	if !ok {
+		needs := map[string]string{
+			OpEq:     "one text value and no within_days",
+			OpIn:     "a list of one or more text values and no within_days",
+			OpDid:    "within_days and no value",
+			OpDidNot: "within_days and no value",
+		}[c.Op]
+		return f, nil, &Problem{Code: WrongValueType,
+			Message: fmt.Sprintf("The operator %s on %s needs %s.", c.Op, f.Name, needs)}
+	}
+	if f.Kind == Event && (*c.WithinDays < MinDays || *c.WithinDays > MaxDays) {
+		return f, nil, &Problem{Code: DaysOutOfRange,
+			Message: fmt.Sprintf("within_days is %d on %s. It must be between %d and %d.", *c.WithinDays, f.Name, MinDays, MaxDays)}
+	}
+	return f, values, nil
 }
 
 // Compile turns a rule into a query for the ids of the users it matches. It needs no
@@ -163,18 +258,118 @@ func Validate(r Rule, allowed Values) []Problem {
 //
 // Consent is not part of a rule and not part of this query. The caller applies it.
 func Compile(r Rule) (sql string, args []any, err error) {
-	return "", nil, errNotImplemented
+	if p := checkSize(r); p != nil {
+		return "", nil, fmt.Errorf("%w: %s", ErrInvalid, p.Message)
+	}
+	// Everything written to the text is a constant of this function or a Column of the
+	// catalog. Whatever came with the rule goes through arg.
+	arg := func(v any) string {
+		args = append(args, v)
+		return "$" + strconv.Itoa(len(args))
+	}
+	var text strings.Builder
+	text.WriteString("SELECT u.id FROM users u WHERE ")
+	for i, c := range r.Conditions {
+		f, values, p := check(c)
+		if p != nil {
+			return "", nil, fmt.Errorf("%w: condition %d: %s", ErrInvalid, i, p.Message)
+		}
+		if i > 0 {
+			text.WriteString(" AND ")
+		}
+		switch c.Op {
+		case OpEq:
+			text.WriteString("u." + f.Column + " = " + arg(values[0]))
+		case OpIn:
+			text.WriteString("u." + f.Column + " = ANY(" + arg(values) + ")")
+		case OpDid, OpDidNot:
+			if c.Op == OpDidNot {
+				text.WriteString("NOT ")
+			}
+			text.WriteString("EXISTS (SELECT 1 FROM events e WHERE e.user_id = u.id AND e.type = " + arg(f.Name) +
+				" AND e.occurred_at > now() - make_interval(days => " + arg(*c.WithinDays) + "))")
+		}
+	}
+	return text.String(), args, nil
 }
 
 // Describe returns the condition as a sentence fragment that completes "People who …":
 // "Live in İstanbul", "Live in Ankara or İzmir", "Added to cart in the last 30 days",
 // "Did not purchase in the last 30 days". For a condition Compile would refuse it returns "".
 func Describe(c Condition) string {
-	return ""
+	f, values, p := check(c)
+	switch {
+	case p != nil:
+		return ""
+	case f.Kind == Attribute:
+		if last := len(values) - 1; last > 0 {
+			return f.says + " " + strings.Join(values[:last], ", ") + " or " + values[last]
+		}
+		return f.says + " " + values[0]
+	}
+	says := f.says
+	if c.Op == OpDidNot {
+		says = f.saysNot
+	}
+	if *c.WithinDays == 1 {
+		return says + " in the last day"
+	}
+	return fmt.Sprintf("%s in the last %d days", says, *c.WithinDays)
 }
 
 // Schema returns the JSON Schema of a Rule for Claude's structured output, generated from the
 // catalog, with allowed as the values each Attribute field can take.
+//
+// Structured outputs take only part of JSON Schema: no numeric or length bounds, every object
+// closed with all of its properties required. So the bounds are stated in descriptions and
+// enforced by Validate, and each kind of condition is its own variant instead of one object
+// with optional properties.
 func Schema(allowed Values) map[string]any {
-	return nil
+	object := func(properties map[string]any) map[string]any {
+		return map[string]any{
+			"type":                 "object",
+			"properties":           properties,
+			"required":             slices.Sorted(maps.Keys(properties)),
+			"additionalProperties": false,
+		}
+	}
+	var variants []any
+	for _, f := range Catalog {
+		if f.Kind == Event {
+			variants = append(variants, object(map[string]any{
+				"field": map[string]any{"const": f.Name},
+				"op":    map[string]any{"type": "string", "enum": f.Ops},
+				"within_days": map[string]any{"type": "integer",
+					"description": fmt.Sprintf("Whole days counted back from now, %d to %d.", MinDays, MaxDays)},
+			}))
+			continue
+		}
+		value := map[string]any{"type": "string"}
+		if len(allowed[f.Name]) > 0 { // an empty enum is not a valid schema
+			value["enum"] = allowed[f.Name]
+		}
+		variants = append(variants,
+			object(map[string]any{
+				"field": map[string]any{"const": f.Name},
+				"op":    map[string]any{"const": OpEq},
+				"value": value,
+			}),
+			object(map[string]any{
+				"field": map[string]any{"const": f.Name},
+				"op":    map[string]any{"const": OpIn},
+				"value": map[string]any{"type": "array", "items": value, "description": "One or more values."},
+			}))
+	}
+	return object(map[string]any{
+		"conditions": map[string]any{
+			"type":        "array",
+			"description": fmt.Sprintf("1 to %d conditions. A person is in the segment when every one holds.", MaxConditions),
+			"items":       map[string]any{"anyOf": variants},
+		},
+		"unmapped": map[string]any{
+			"type":        "array",
+			"description": "Each part of the brief that says who should receive the campaign and that no condition can express, quoted as written. Empty when the conditions cover it.",
+			"items":       map[string]any{"type": "string"},
+		},
+	})
 }

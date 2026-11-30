@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/bercats/smart-campaign-composer/internal/campaign"
+	"github.com/bercats/smart-campaign-composer/internal/segment"
 )
 
 type server struct{ db *pgxpool.Pool }
@@ -31,9 +32,9 @@ func New(db *pgxpool.Pool) http.Handler {
 	mux.HandleFunc("POST /campaigns", s.create)
 	mux.HandleFunc("GET /campaigns", s.list)
 	mux.HandleFunc("GET /campaigns/{id}", s.get)
-	mux.HandleFunc("POST /campaigns/{id}/audience", s.change(campaign.DeriveAudience))
+	mux.HandleFunc("POST /campaigns/{id}/audience", s.audience)
 	mux.HandleFunc("POST /campaigns/{id}/content", s.content)
-	mux.HandleFunc("POST /campaigns/{id}/approve", s.change(campaign.Approve))
+	mux.HandleFunc("POST /campaigns/{id}/approve", s.approve)
 	mux.HandleFunc("GET /campaigns/{id}/events", s.events)
 	return mux
 }
@@ -75,27 +76,68 @@ func (s *server) get(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, c)
 }
 
-// change runs a status change and answers with the campaign as it is afterwards:
-// 200 when the change happened, 409 with the current campaign when its status did not allow it.
-func (s *server) change(apply func(context.Context, *pgxpool.Pool, int64) error) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		id := pathID(r)
-		applyErr := apply(r.Context(), s.db, id)
-		if applyErr != nil && !errors.Is(applyErr, campaign.ErrConflict) {
-			fail(w, applyErr)
-			return
-		}
-		c, err := campaign.Get(r.Context(), s.db, id)
-		if err != nil {
-			fail(w, err) // 404: the conflict was a missing campaign
-			return
-		}
-		if applyErr != nil {
-			conflict(w, c)
-			return
-		}
-		writeJSON(w, http.StatusOK, c)
+// exampleRule stands in for Claude until item 6: the rule of the case's example brief.
+var exampleRule = segment.Rule{Conditions: []segment.Condition{
+	{Field: "city", Op: segment.OpEq, Value: "İstanbul"},
+	{Field: "add_to_cart", Op: segment.OpDid, WithinDays: new(30)},
+	{Field: "purchase", Op: segment.OpDidNot, WithinDays: new(30)},
+}}
+
+// audience derives the rule, validates it against the values in the database and stores it.
+// Nothing is saved unless the brief and the rule are both valid.
+func (s *server) audience(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Brief *string `json:"brief"` // optional: an edited brief, saved together with its rule
 	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	if in.Brief != nil {
+		if problems := briefProblems(*in.Brief); problems != nil {
+			writeError(w, http.StatusUnprocessableEntity, "validation_failed", "The brief needs a change.", problems, nil)
+			return
+		}
+	}
+	allowed, err := campaign.AllowedValues(r.Context(), s.db)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	rule := exampleRule
+	if found := segment.Validate(rule, allowed); found != nil {
+		problems := make([]problem, len(found))
+		for i, p := range found {
+			problems[i] = problem{Code: string(p.Code), Message: p.Message}
+		}
+		writeError(w, http.StatusUnprocessableEntity, "rule_invalid", "The brief could not be turned into an audience.", problems, nil)
+		return
+	}
+	id := pathID(r)
+	s.answer(w, r, id, campaign.DeriveAudience(r.Context(), s.db, id, in.Brief, rule))
+}
+
+func (s *server) approve(w http.ResponseWriter, r *http.Request) {
+	id := pathID(r)
+	s.answer(w, r, id, campaign.Approve(r.Context(), s.db, id))
+}
+
+// answer finishes a status change with the campaign as it is afterwards: 200 when the change
+// happened, 409 with the current campaign when its status did not allow it.
+func (s *server) answer(w http.ResponseWriter, r *http.Request, id int64, changeErr error) {
+	if changeErr != nil && !errors.Is(changeErr, campaign.ErrConflict) {
+		fail(w, changeErr)
+		return
+	}
+	c, err := campaign.Get(r.Context(), s.db, id)
+	if err != nil {
+		fail(w, err) // 404: the conflict was a missing campaign
+		return
+	}
+	if changeErr != nil {
+		conflict(w, c)
+		return
+	}
+	writeJSON(w, http.StatusOK, c)
 }
 
 // fakeContent stands in for Claude until item 6.
@@ -162,12 +204,12 @@ type snapshot struct {
 }
 
 func (s *server) snapshot(ctx context.Context, id int64) (snapshot, error) {
-	c, err := campaign.Get(ctx, s.db, id)
+	status, err := campaign.Status(ctx, s.db, id)
 	if err != nil {
 		return snapshot{}, err
 	}
 	counts, err := campaign.Counts(ctx, s.db, id)
-	return snapshot{Status: c.Status, Counts: counts}, err
+	return snapshot{Status: status, Counts: counts}, err
 }
 
 // events sends a snapshot every second as server-sent events until the client leaves.

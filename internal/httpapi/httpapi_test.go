@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -93,23 +94,38 @@ func TestErrorsUseTheEnvelope(t *testing.T) {
 	}
 }
 
-// The skeleton's status changes: a repeat answers 409 and writes nothing.
-// Item 9's approval spec tests replace this: there a repeated approve answers the same 200.
-func TestRepeatedAudienceAndApproveAnswer409AndAddNoRows(t *testing.T) {
+// request sends one call and decodes the answer into out, when out is not nil.
+func request(t *testing.T, method, url, body string, wantStatus int, out any) {
+	t.Helper()
+	req, _ := http.NewRequest(method, url, strings.NewReader(body))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != wantStatus {
+		t.Fatalf("%s %s: want %d, got %d", method, url, wantStatus, resp.StatusCode)
+	}
+	if out != nil {
+		if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// Deriving the audience answers with the rule in words and the counts after consent. It can
+// be repeated until approval, it discards content written for the old audience, and an error
+// saves nothing.
+func TestAudienceCanBeDerivedAgainUntilApproval(t *testing.T) {
 	pool := db.Open(t)
 	ctx := context.Background()
 	api := httptest.NewServer(httpapi.New(pool))
 	defer api.Close()
-
-	post := func(path string, want int) {
-		t.Helper()
-		resp, err := http.Post(api.URL+path, "application/json", strings.NewReader(`{"brief": "Son 30 günde sepetine ürün ekleyenler"}`))
-		if err != nil {
+	audience := api.URL + "/campaigns/1/audience"
+	saveContent := func() {
+		t.Helper() // not the content stream: it is slow on purpose
+		if err := campaign.SaveContent(ctx, pool, 1, campaign.Content{SMS: "s", EmailSubject: "s", EmailBody: "b"}); err != nil {
 			t.Fatal(err)
-		}
-		resp.Body.Close()
-		if resp.StatusCode != want {
-			t.Fatalf("POST %s: want %d, got %d", path, want, resp.StatusCode)
 		}
 	}
 	messages := func() (n int) {
@@ -120,24 +136,95 @@ func TestRepeatedAudienceAndApproveAnswer409AndAddNoRows(t *testing.T) {
 		return n
 	}
 
-	post("/campaigns", http.StatusCreated)
-	post("/campaigns/1/audience", http.StatusOK)
-	post("/campaigns/1/audience", http.StatusConflict)
-	if n := messages(); n != 0 {
-		t.Fatalf("audience wrote %d messages", n)
+	var c campaign.Campaign
+	request(t, "POST", api.URL+"/campaigns", `{"brief": "first"}`, http.StatusCreated, &c)
+	if c.Rule != nil || c.Audience != nil {
+		t.Fatalf("a draft has no rule and no audience, got %+v and %+v", c.Rule, c.Audience)
 	}
 
-	// Skip the content stream: it is slow on purpose, and this test is about approval.
-	if err := campaign.SaveContent(ctx, pool, 1, campaign.Content{SMS: "s", EmailSubject: "s", EmailBody: "b"}); err != nil {
-		t.Fatal(err)
+	// No body: the brief stays. The fixture's Ayşe, Mehmet and Gülizar Nurhayat match the
+	// example rule; Mehmet has no SMS consent and Gülizar Nurhayat no email consent.
+	request(t, "POST", audience, ``, http.StatusOK, &c)
+	texts := []string{}
+	for _, cond := range c.Rule.Conditions {
+		texts = append(texts, cond.Text)
 	}
-	post("/campaigns/1/approve", http.StatusOK)
+	wantTexts := []string{"Live in İstanbul", "Added to cart in the last 30 days", "Did not purchase in the last 30 days"}
+	wantReach := campaign.Reach{Reachable: 2, NoConsent: 1}
+	a := c.Audience
+	if c.Status != "audience_ready" || c.Brief != "first" || !slices.Equal(texts, wantTexts) || c.Rule.Unmapped == nil ||
+		a.Matched != 3 || a.SMS != wantReach || a.Email != wantReach || len(a.Sample) != 3 || a.Sample[0].FirstName != "Ayşe" {
+		t.Fatalf("after deriving: status %s, brief %q, texts %q, unmapped %v, audience %+v", c.Status, c.Brief, texts, c.Rule.Unmapped, *a)
+	}
+
+	// Again, with an edited brief: it is saved with the rule.
+	request(t, "POST", audience, `{"brief": "second"}`, http.StatusOK, &c)
+	if c.Brief != "second" {
+		t.Fatalf("the edited brief was not saved: %q", c.Brief)
+	}
+
+	// An error saves nothing: the brief, the status and the content stay.
+	saveContent()
+	var env envelope
+	request(t, "POST", audience, `{"brief": " "}`, http.StatusUnprocessableEntity, &env)
+	request(t, "GET", api.URL+"/campaigns/1", ``, http.StatusOK, &c)
+	if env.Error.Code != "validation_failed" || c.Brief != "second" || c.Status != "content_ready" || c.Content == nil {
+		t.Fatalf("a refused brief changed the campaign: code %s, brief %q, status %s, content %v", env.Error.Code, c.Brief, c.Status, c.Content)
+	}
+
+	// From content_ready the content is discarded.
+	request(t, "POST", audience, ``, http.StatusOK, &c)
+	if c.Status != "audience_ready" || c.Content != nil {
+		t.Fatalf("deriving again kept the content: status %s, content %v", c.Status, c.Content)
+	}
+
+	// After approval the rule is frozen: 409 with the campaign as it is, and nothing written.
+	saveContent()
+	request(t, "POST", api.URL+"/campaigns/1/approve", ``, http.StatusOK, nil)
 	queued := messages()
-	if queued != 6*2 { // the fixture's six users on two channels
+	if queued != 6*2 { // shortcut: every fixture user on two channels, until item 9 queues the audience
 		t.Fatalf("approve queued %d messages, want 12", queued)
 	}
-	post("/campaigns/1/approve", http.StatusConflict)
-	if n := messages(); n != queued {
-		t.Fatalf("repeated approve changed the queue from %d to %d messages", queued, n)
+	for _, path := range []string{"/campaigns/1/audience", "/campaigns/1/approve"} {
+		env = envelope{}
+		request(t, "POST", api.URL+path, `{"brief": "third"}`, http.StatusConflict, &env)
+		if env.Error.Code != "wrong_status" || env.Campaign == nil || env.Campaign.Status != "sending" {
+			t.Fatalf("POST %s after approval: want wrong_status with the sending campaign, got %+v", path, env)
+		}
+	}
+	request(t, "GET", api.URL+"/campaigns/1", ``, http.StatusOK, &c)
+	if n := messages(); n != queued || c.Brief != "second" {
+		t.Fatalf("a refused change wrote something: %d messages (was %d), brief %q", n, queued, c.Brief)
+	}
+
+	// The list is summaries: no rule and no audience, so no audience query per row.
+	var list []map[string]any
+	request(t, "GET", api.URL+"/campaigns", ``, http.StatusOK, &list)
+	if len(list) != 1 || list[0]["status"] != "sending" || len(list[0]) != 4 {
+		t.Fatalf("want one summary of four fields, got %v", list)
+	}
+}
+
+// The rule is checked against the values in the database before it is stored. With nobody in
+// İstanbul the example rule is refused, with the validator's reason, and nothing is saved.
+func TestAudienceRefusesARuleWithAValueTheDatabaseDoesNotHave(t *testing.T) {
+	pool := db.Open(t)
+	api := httptest.NewServer(httpapi.New(pool))
+	defer api.Close()
+	if _, err := pool.Exec(context.Background(), `UPDATE users SET city = 'Bursa' WHERE city = 'İstanbul'`); err != nil {
+		t.Fatal(err)
+	}
+
+	request(t, "POST", api.URL+"/campaigns", `{"brief": "first"}`, http.StatusCreated, nil)
+	var env envelope
+	request(t, "POST", api.URL+"/campaigns/1/audience", `{"brief": "second"}`, http.StatusUnprocessableEntity, &env)
+	if env.Error.Code != "rule_invalid" || len(env.Error.Problems) != 1 ||
+		env.Error.Problems[0].Code != "value_not_allowed" || env.Error.Problems[0].Field != nil {
+		t.Fatalf("want rule_invalid with one value_not_allowed problem on no field, got %+v", env)
+	}
+	var c campaign.Campaign
+	request(t, "GET", api.URL+"/campaigns/1", ``, http.StatusOK, &c)
+	if c.Status != "draft" || c.Brief != "first" || c.Rule != nil {
+		t.Fatalf("a refused rule changed the campaign: %+v", c)
 	}
 }

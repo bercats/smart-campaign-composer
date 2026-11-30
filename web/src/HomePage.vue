@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { type Campaign, createCampaign, deriveAudience, listCampaigns } from './api'
+import { type Summary, createCampaign, deriveAudience, listCampaigns } from './api'
 
-const campaigns = ref<Campaign[]>([])
+const campaigns = ref<Summary[]>([])
 const brief = ref('')
 const busy = ref(false)
 const error = ref('')

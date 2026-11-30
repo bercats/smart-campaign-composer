@@ -23,7 +23,7 @@ Due on the night of Fri 4 Dec 2026 (case shared 27 Nov, 7 days). That is the off
 | 2 | Schema, migrations, seed | no | M | done |
 | 3 | API contract and design brief | no | M | done |
 | 4 | Verification rails: spec-test lock, hook, CI | no | S | done |
-| 5 | Segment rule and audience | yes | M | in progress |
+| 5 | Segment rule and audience | yes | M | done |
 | 6 | LLM layer and validation loop | yes | L | todo |
 | 7 | Content: validator, generation, editing | yes | L | todo |
 | 8 | Evals and model defaults | no | M | todo |
@@ -407,6 +407,8 @@ Needs an API key. Never part of `make test`. Use the eval guide in the `claude-a
 - Users without consent get `skipped` rows.
 - Approval after completion is a no-op 200.
 - A user matched through several events gets one row per channel.
+
+**From item 5.** Until this item, approval queues every user while `audience` shows the rule's count. `campaign.CountAudience` and `segment.Compile` are what materialization builds on. If a spec file goes into `internal/campaign`, tell the spec-writer that the locked `audience_spec_test.go` there already declares `days30`, `inIstanbul`, `cartIn30`, `noCartIn30`, `purchaseIn30`, `noPurchaseIn30`, `ruleBrief`, `ruleIstanbul`, `ruleOnlyCan`, `ruleOnlyZeynep`, `ruleNoPurchase` and `ruleNobody`.
 
 **Done when.** The spec tests are green, and a double click on the bare page is harmless.
 

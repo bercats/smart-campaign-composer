@@ -48,7 +48,7 @@ The shapes on which the frontend and the backend meet. A change to a request, re
 
 | `code` | Status | When |
 |---|---|---|
-| `bad_request` | 400 | Malformed JSON, body too large. |
+| `bad_request` | 400 | Malformed JSON, body too large, or a brief that holds a NUL character. |
 | `not_found` | 404 | No such campaign, or no content to preview. |
 | `wrong_status` | 409 | The action is not allowed in the campaign's status. See the [state table](#state-table). |
 | `stale_version` | 409 | `content_version` is not the current one. |
@@ -149,6 +149,9 @@ A flat list of conditions, all of which must hold, and the parts of the brief th
 - `conditions[].text` is the condition as a sentence fragment that completes "People who …". The backend writes it from the same rule the audience query is compiled from. **The UI renders only `text`.**
 - `field`, `op`, `value` and `within_days` are the stored rule. `op` is `eq` or `in` for an attribute and `did` or `did_not` for an event. `value` is a string for `eq`, a list of strings for `in`, and `null` for an event. `within_days` is a number for an event and `null` for an attribute. Item 5 owns this part and can extend it without touching a screen.
 - `unmapped` is a list of quotes from the brief, such as `"premium customers"`. A non-empty list is a warning, never an error: the audience ignores those parts.
+- A rule holds 1 to 10 conditions. The fields are `city`, `add_to_cart` and `purchase`.
+- A `value` must be present in the database: today, the city of at least one user, compared exactly. This is checked when the rule is stored. If the last such user is gone later, the rule matches nobody.
+- `within_days` is 1 to 365. An event counts when it occurred later than the database's `now()` minus that many days. An event exactly that old is outside.
 
 ### Audience
 
@@ -430,18 +433,16 @@ The skeleton (item 1) predates this contract. Each difference is applied by the 
 
 | Area | Skeleton today | Contract | Applied by |
 |---|---|---|---|
-| Error body | `{"error": "text"}` | The envelope: `error.code`, `error.message`, `error.problems`, `campaign` | 5 |
-| Empty brief | 400 | 422 `validation_failed`; a 2,000 limit | 5 |
-| Campaign | `id`, `brief`, `status`, `audience_count`, `content`, `created_at` | `audience_count` goes. `rule` and `audience` arrive | 5 |
-| | | `content_version`, `lengths`, `generating` | 7 |
+| Campaign | `id`, `brief`, `status`, `rule`, `audience`, `content`, `created_at` | `content_version`, `lengths`, `generating` | 7 |
 | | | `approved_at`; `audience` read from messages after approval | 9 |
 | | | `completed_at` | 11 |
 | | | `delivery` | 12 |
-| List | Every campaign in full | Summaries, newest 50, with delivery totals | 12 |
-| Derive audience | From `draft` only, no body, no Claude | Optional `brief`; from `draft`, `audience_ready` and `content_ready`; the Claude errors | 5, 6 |
+| List | Summaries, newest 50, without `delivery` | The delivery totals | 12 |
+| Derive audience | The rule of the case's example brief, whatever the brief says. `rule_invalid` only when no user lives in İstanbul | Claude's rule in up to three attempts; the Claude errors | 6 |
+| | | 409 `generating` | 7 |
 | Generate content | `delta` and `failed` events; `audience_ready` only; no lease | The five events; `note`; the lease; `content_ready` too; `audience_empty` | 7 |
 | Check, save, email preview | Missing | As above. The real layout replaces the placeholder in item 15 | 7 |
-| Approve | No body | `content_version`; `audience_empty`; `skipped` rows by consent | 9 |
+| Approve | No body. Queues every user on both channels, whatever the rule and the consent | `content_version`; `audience_empty`; the rule's audience, with `skipped` rows by consent | 9 |
 | Cancel | Missing | As above | 9 |
 | Events | `{status, counts}`; never closes | `{status, completed_at, delivery}`; closes after sending | 12 |
 | Health | `{status}` | `llm`, `scenarios`, 503 without the database | 6, 12 |

@@ -7,7 +7,7 @@ Take-home case. A marketer's brief becomes an audience and SMS and email copy th
 - API shapes: `docs/API.md` (written in work item 3)
 - Reasons: `DECISIONS.md`
 
-**Status.** The walking skeleton (work item 1) runs end to end on fake logic. The status of every item is in `docs/PLAN.md`. The commands and paths below are the target. If one does not exist yet, the current work item creates it. If one stops being true, fix this file in the same change.
+**Status.** The flow runs end to end. The audience is real (item 5); the rule and the copy are still canned, and approval still queues every user. The status of every item is in `docs/PLAN.md`. The commands and paths below are the target. If one does not exist yet, the current work item creates it. If one stops being true, fix this file in the same change.
 
 ## Commands
 
@@ -40,7 +40,7 @@ cmd/setup               runs once: migrate, seed
 internal/segment        rule types, field catalog, validator, compiler (no I/O)
 internal/content        content validator, variable rendering, email layout (no I/O)
 internal/llm            Client interface, Claude adapter, fakes, validation loop
-internal/campaign       state machine, approval, materialization
+internal/campaign       state machine, audience query, approval, materialization
 internal/sender         retry policy (no I/O), claim and finalize SQL, limiter, provider client
 internal/mockprovider   handlers, failure injection, delivery ledger; mountable in tests
 internal/httpapi        routes, handlers, streams, health, metrics

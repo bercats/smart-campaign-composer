@@ -114,7 +114,23 @@ These have no full entry. One line of reasoning each.
 
 **Cost, and when to revisit.** No OR across different fields. Add condition groups if real briefs need them.
 
-**Status:** planned. **Evidence.** To fill: spec tests and fuzz results.
+**Decided while building (item 5).** The stubs in `e48449a` fixed these before any test existed:
+
+- `Validate` returns every problem, never only the first: problems of the whole rule, then at most one per condition, the first check that fails in the order field, operator, value type, then allowed value or days range.
+- `Compile` needs no database values, so the package does no I/O. It refuses everything `Validate` refuses except a value that is not in the database, which is an argument that matches nobody. The caller loads the allowed values and passes them to `Validate`.
+- The SQL text depends only on the field and operator of each condition. Two rules that differ only in values compile to the same text, so a value cannot be part of it. The event type travels as an argument too, although it comes from the catalog.
+- A rule holds 1 to 10 conditions, and `within_days` is 1 to 365. An event counts when it is later than the database's `now()` minus that many days.
+- Structured outputs take no numeric or length bounds, and every object must be closed with all properties required. So `Schema` states the bounds in descriptions, `Validate` enforces them, and each kind of condition is its own `anyOf` variant.
+- `Validate`, `Compile` and `Describe` go through one check of a condition (`check` in `internal/segment/segment.go`), so the text the marketer reads and the query cannot disagree about a rule.
+
+**Status:** implemented. **Evidence.**
+
+- **Spec tests**, written by the `spec-writer` subagent from the stubs' doc comments: `internal/segment/segment_spec_test.go`, `internal/segment/fuzz_spec_test.go`, `internal/segment/query_spec_test.go` and `internal/campaign/audience_spec_test.go`. 19 tests, 199 cases. Red `5ece4ed`: every case failed on its own assertion against the stubs, with no panic and no build error. Green `fbf573e`: all pass. The four files and `spec-tests.lock` are byte for byte those of the red commit (`git diff 5ece4ed HEAD` over them is empty, and `make verify-spec` passes).
+- **Fuzz.** `go test -fuzz FuzzRuleIsRefusedOrCompiles -fuzztime 60s ./internal/segment/` on the green commit: 13,958,034 executions from 28 seeds, 485 new interesting inputs, no failure. For every input that decodes into a rule, either `Validate` reports a problem and `Compile` returns no text, or the text has no quote, semicolon or comment marker, its placeholders are `$1` to `$n` for `n` arguments, and every value is an argument.
+- **Against Postgres** (`query_spec_test.go`, 46 cases): each condition type returns exactly the expected ids, negation and a user with no events included; events one hour inside and one hour outside the 1-day and 30-day boundaries; a user with four matching events is returned once.
+- **Done when.** On the seeded database the example rule gives `matched` 472, SMS 380 reachable and 92 without consent, email 401 and 71. The cohort query in `cmd/setup/setup_test.go`, run by hand on the same database, gives 472, 380 and 401.
+- **Ordinary tests.** `internal/segment/segment_test.go`: the wording of `Describe`, and that `Schema` uses no keyword structured outputs reject. `internal/httpapi/httpapi_test.go`: deriving again, discarding content, an error saving nothing.
+- **Not shown yet.** `Schema` has not been sent to the real API. Item 6 does that. The exact instant of the day boundary is not pinned: `>` and `>=` both pass.
 
 ## 4. Validation loop and failure classes
 
@@ -164,7 +180,12 @@ After three attempts, or a second truncation, the marketer sees a typed failure 
 
 **Cost, and when to revisit.** It depends on the marketer reading the summary.
 
-**Status:** planned. **Evidence.** To fill.
+**Status:** implemented, except that `unmapped` is always empty until Claude writes the rule in item 6. **Evidence** (item 5, green `fbf573e`).
+
+- **No empty rule.** `TestValidateRejectsARule` in `internal/segment/segment_spec_test.go`: a rule without conditions is `no_conditions`, and `Compile` returns no text for it. `TestCountAudienceRefusesARuleSegmentCompileRefuses` in `internal/campaign/audience_spec_test.go`: the audience query refuses it too, and it refuses `sms_consent` and `email_consent` as fields.
+- **Values checked against the database.** `TestValidateRejectsAValueOutsideTheAllowedSet`: another city, another letter case and a padded value are all `value_not_allowed`. Through HTTP, `TestAudienceRefusesARuleWithAValueTheDatabaseDoesNotHave` in `internal/httpapi/httpapi_test.go`: with no user in İstanbul the rule is refused with 422 `rule_invalid`, and the campaign stays a draft with its old brief.
+- **The rule as text, with the count and a sample.** `TestDescribe` in `internal/segment/segment_test.go` fixes the wording. The text and the query are built from one check of the same condition (decision 3). On the seeded database the bare page showed "Live in İstanbul", "Added to cart in the last 30 days", "Did not purchase in the last 30 days", 472 matched, and five sample people.
+- **Consent per channel**, which the same screen shows: `TestCountAudienceAppliesConsentPerChannel`, 14 cases.
 
 ## 6. Running and testing without an API key
 
@@ -485,7 +506,16 @@ Supporting choices:
 
 **Cost, and when to revisit.** A spec test can be wrong; the fix is a separate, approved commit. The lock is tamper-evident, not tamper-proof: a lock that was rewritten or emptied by hand passes `make verify-spec`. It shows in the diff, where a red commit should add lines to the lock and change none, and a removed entry is named as not locked yet. The hook compares paths as written, so a path in another letter case gets past it on macOS, and `make verify-spec` then fails. A spec test that was never locked is named by `make verify-spec` and does not fail it. The hook needs `python3` on the host. A new `spec-writer` run cannot overwrite a file it did not write, so a correction continues the run that wrote the file.
 
-**Status:** rails built in item 4; the six parts are planned. **Evidence.** To fill: the red and green commits per part. From item 1 (`6d1914c`): `make test` runs the Go and Vitest suites in containers. A decoding bug planted in `web/src/api.ts` made it exit 1, and it passed again once the bug was removed. From item 2 (`87a7e75`): `make test` starts a throwaway Postgres on tmpfs and runs the integration tests against it (`-tags integration -p 1`); without `TEST_DATABASE_URL` they fail rather than skip. From item 4 (`ba2109a`), checked in a throwaway copy of the tree with one locked spec test, so the repository's own lock stayed empty:
+**Status:** rails built in item 4; the first of the six parts is done (item 5), five are planned. **Evidence.** To fill: the red and green commits of the other five parts. From item 5, the segment validator and compiler:
+
+- **Stubs `e48449a`, red `5ece4ed`, green `fbf573e`.** The red commit holds the four spec files and four new lines in `spec-tests.lock`, and nothing else. The green commit touches none of them.
+- **Two `spec-writer` runs**, one per package. Each got the `go doc -all` of the stubs, the item's spec list, the case's lines, the harness API with its fixture, and the DDL of `users` and `events`. Neither got a function body. Each made Write calls only.
+- **Red was observed, not assumed.** Against the stubs all 19 tests and 199 cases failed on an assertion. The stubs were written for that: `Validate` returns nothing, so a test of a valid rule also asserts on `Compile`, and the not-implemented error is unexported, so no test could expect it.
+- **The human's step.** The tests were reviewed and locked with `make spec-lock` by hand before the red commit. Open points from the review were named then: the campaign file also tests the sample and the refusal of an invalid rule, the exact instant of the day boundary is not pinned, and a list is compared without regard to order.
+- **Unchanged since.** At the end of the session `git diff 5ece4ed HEAD` over the four files and the lock is empty, and `make verify-spec` passes. This check, not the hook, is the proof: in this session three ordinary source files (`internal/segment/segment.go`, `internal/httpapi/httpapi.go`, `web/src/api.ts`) and `docs/API.md` were changed through a shell script, which the hook does not see.
+- **What the review step added.** `/ponytail-review` found a brief with a NUL character answering 500. Fixed in `d10e2c8`, with a test case.
+
+From item 1 (`6d1914c`): `make test` runs the Go and Vitest suites in containers. A decoding bug planted in `web/src/api.ts` made it exit 1, and it passed again once the bug was removed. From item 2 (`87a7e75`): `make test` starts a throwaway Postgres on tmpfs and runs the integration tests against it (`-tags integration -p 1`); without `TEST_DATABASE_URL` they fail rather than skip. From item 4 (`ba2109a`), checked in a throwaway copy of the tree with one locked spec test, so the repository's own lock stayed empty:
 
 - **Hook.** `.claude/hooks/spec_guard_test.py`, 5 tests. In a new headless session, an Edit of the locked test and an Edit of `spec-tests.lock` were both refused with the hook's stop-and-ask message, and the checksums of both files were unchanged afterwards. A Write of a new `*_spec_test.go` in the same session succeeded.
 - **Fails closed.** With the script removed, and again with the hook command replaced by `exit 1`, a new session's Write was blocked and no file appeared. The second case reported `blocking because onFailure is "block"`.

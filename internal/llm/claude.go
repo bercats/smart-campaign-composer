@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -28,7 +29,7 @@ type Claude struct {
 	client                    anthropic.Client
 	ruleModel, contentModel   string
 	ruleEffort, contentEffort string
-	ruleSystem, contentSystem string
+	ruleSystem                string // built once from the catalog
 }
 
 var _ Client = (*Claude)(nil)
@@ -46,7 +47,6 @@ func NewClaude(getenv func(string) string, opts ...option.RequestOption) *Claude
 		ruleEffort:    getenv("ANTHROPIC_EFFORT_RULE"),
 		contentEffort: getenv("ANTHROPIC_EFFORT_CONTENT"),
 		ruleSystem:    rulePrompt(),
-		contentSystem: contentPrompt,
 	}
 }
 
@@ -130,12 +130,13 @@ func (c *Claude) GenerateRule(ctx context.Context, req RuleRequest) (string, err
 
 func (c *Claude) StreamContent(ctx context.Context, req ContentRequest, emit func(text string)) (string, error) {
 	stream := c.client.Messages.NewStreaming(ctx,
-		params(c.contentModel, c.contentEffort, c.contentSystem, contentSchema, req.Brief, req.Rejected, req.Feedback, req.MaxTokens))
+		params(c.contentModel, c.contentEffort, contentPrompt, contentSchema, req.Brief, req.Rejected, req.Feedback, req.MaxTokens))
 	var msg anthropic.Message
 	for stream.Next() {
 		event := stream.Current()
 		if err := msg.Accumulate(event); err != nil {
-			return "", unavailable(ctx, err)
+			text, _ := reply(&msg)
+			return text, unavailable(ctx, err)
 		}
 		if block, ok := event.AsAny().(anthropic.ContentBlockDeltaEvent); ok {
 			if delta, ok := block.Delta.AsAny().(anthropic.TextDelta); ok {
@@ -189,10 +190,16 @@ func reply(msg *anthropic.Message) (string, error) {
 }
 
 // unavailable wraps what the SDK returned after its own retries. A context that is done
-// comes first, so a request the marketer abandoned is not reported as an outage.
+// comes first, so a request the marketer abandoned is not reported as an outage. A request
+// the API calls wrong stays a plain error: it is a bug, or a model or effort in env that does
+// not exist, and trying again would not help.
 func unavailable(ctx context.Context, err error) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
+	}
+	var refused *anthropic.Error
+	if errors.As(err, &refused) && slices.Contains([]int{400, 404, 413, 422}, refused.StatusCode) {
+		return err
 	}
 	return fmt.Errorf("%w: %w", ErrUnavailable, err)
 }

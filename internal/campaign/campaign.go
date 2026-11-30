@@ -4,6 +4,7 @@ package campaign
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -108,21 +109,23 @@ func List(ctx context.Context, db *pgxpool.Pool) ([]Summary, error) {
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[Summary])
 }
 
+// audienceOpen holds the statuses in which the audience can still be derived.
+var audienceOpen = []string{"draft", "audience_ready", "content_ready"}
+
 // CanDeriveAudience reports whether DeriveAudience is allowed in this status. The handler asks
 // before it pays for a model call. The UPDATE in DeriveAudience still decides a race.
-func CanDeriveAudience(status string) bool {
-	return status == "draft" || status == "audience_ready" || status == "content_ready"
-}
+func CanDeriveAudience(status string) bool { return slices.Contains(audienceOpen, status) }
 
 // DeriveAudience stores a rule that segment.Validate accepted and moves the campaign to
 // audience_ready. It is allowed again from audience_ready, and from content_ready, where it
-// discards the content written for the old audience. A brief that is not nil replaces the
-// campaign's in the same statement, so the stored rule always belongs to the stored brief.
-func DeriveAudience(ctx context.Context, db *pgxpool.Pool, id int64, brief *string, rule segment.Rule) error {
+// discards the content written for the old audience. brief is the text the rule was derived
+// from. It is stored in the same statement, so the stored rule always belongs to the stored
+// brief, whichever of two requests finishes last.
+func DeriveAudience(ctx context.Context, db *pgxpool.Pool, id int64, brief string, rule segment.Rule) error {
 	return transition(ctx, db, `
 		UPDATE campaigns
-		SET rule = $2, brief = COALESCE($3, brief), content = NULL, status = 'audience_ready', updated_at = now()
-		WHERE id = $1 AND status IN ('draft', 'audience_ready', 'content_ready')`, id, rule, brief)
+		SET rule = $2, brief = $3, content = NULL, status = 'audience_ready', updated_at = now()
+		WHERE id = $1 AND status = ANY($4)`, id, rule, brief, audienceOpen)
 }
 
 // SaveContent stores generated content and moves audience_ready to content_ready.

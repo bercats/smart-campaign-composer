@@ -369,3 +369,34 @@ func TestHealthWithAModel(t *testing.T) {
 		t.Fatalf("health: %v", health)
 	}
 }
+
+// meanwhile is a model during whose call something else happens.
+type meanwhile struct {
+	llm.Client
+	do func()
+}
+
+func (m meanwhile) GenerateRule(ctx context.Context, req llm.RuleRequest) (string, error) {
+	m.do()
+	return m.Client.GenerateRule(ctx, req)
+}
+
+// The stored rule belongs to the stored brief, even when another request changes the brief
+// while the model is writing: what is stored with the rule is the brief the model read.
+func TestAudienceStoresTheBriefTheModelRead(t *testing.T) {
+	pool := db.Open(t)
+	model := meanwhile{demo, func() {
+		if _, err := pool.Exec(context.Background(), `UPDATE campaigns SET brief = 'changed meanwhile'`); err != nil {
+			t.Error(err)
+		}
+	}}
+	api := httptest.NewServer(httpapi.New(pool, model))
+	defer api.Close()
+
+	var c campaign.Campaign
+	request(t, "POST", api.URL+"/campaigns", `{"brief": "first"}`, http.StatusCreated, nil)
+	request(t, "POST", api.URL+"/campaigns/1/audience", ``, http.StatusOK, &c)
+	if c.Brief != "first" || c.Rule == nil {
+		t.Fatalf("the rule written for %q is stored beside the brief %q", "first", c.Brief)
+	}
+}

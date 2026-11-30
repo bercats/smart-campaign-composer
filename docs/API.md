@@ -57,7 +57,7 @@ The shapes on which the frontend and the backend meet. A change to a request, re
 | `validation_failed` | 422 | A field of the request breaks a rule. `problems` says which. |
 | `rule_invalid` | 422 | Claude could not turn the brief into a valid rule in three attempts, or its reply was cut off twice. `problems` lists the last attempt's reasons. |
 | `llm_refused` | 422 | Claude declined the brief. |
-| `llm_unavailable` | 502 | Claude could not be reached, answered with an error, timed out, or rejected the key. Deriving the audience gives up after 45 seconds, all attempts included. |
+| `llm_unavailable` | 502 | Claude could not be reached, was overloaded or rate limited, timed out, or rejected the key. Deriving the audience gives up after 45 seconds, all attempts included. A request that Claude calls wrong (an unknown model or effort in env) is `internal`: trying again would not help. |
 | `internal` | 500 | Anything else. The detail is logged, not returned. |
 
 ### Problem

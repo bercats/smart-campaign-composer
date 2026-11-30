@@ -129,7 +129,9 @@ func (s *server) audience(w http.ResponseWriter, r *http.Request) {
 		ruleFailed(w, r, err)
 		return
 	}
-	s.answer(w, r, id, campaign.DeriveAudience(r.Context(), s.db, id, in.Brief, rule))
+	// The brief the model read is stored with its rule, edited or not: if another request
+	// changed the brief meanwhile, the pair that is stored still belongs together.
+	s.answer(w, r, id, campaign.DeriveAudience(r.Context(), s.db, id, brief, rule))
 }
 
 // ruleFailed answers for a rule that could not be had, in the codes of docs/API.md.

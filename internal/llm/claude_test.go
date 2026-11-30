@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -67,9 +68,10 @@ func replay(t *testing.T, responses ...response) (*llm.Claude, <-chan []byte) {
 	return llm.NewClaude(getenv, option.WithBaseURL(server.URL)), requests
 }
 
-// sent returns the next request body the server received. Every request must leave out
-// thinking, so that a model switched through env cannot be refused for it.
-func sent(t *testing.T, requests <-chan []byte) map[string]any {
+// sent returns the next request body the server received, decoded and as it was sent. Every
+// request must leave out thinking, so that a model switched through env cannot be refused
+// for it.
+func sent(t *testing.T, requests <-chan []byte) (map[string]any, []byte) {
 	t.Helper()
 	select {
 	case body := <-requests:
@@ -80,10 +82,10 @@ func sent(t *testing.T, requests <-chan []byte) map[string]any {
 		if _, has := request["thinking"]; has {
 			t.Errorf("the request carries a thinking field: %s", body)
 		}
-		return request
+		return request, body
 	default:
 		t.Fatal("the server received no further request")
-		return nil
+		return nil, nil
 	}
 }
 
@@ -101,7 +103,7 @@ func TestClaudeRule(t *testing.T) {
 		t.Errorf("the recorded rule is refused: %v", problems)
 	}
 
-	request := sent(t, requests)
+	request, _ := sent(t, requests)
 	if request["model"] != "claude-sonnet-5-5" || request["max_tokens"] != float64(llm.MaxTokens) {
 		t.Errorf("model %v, max_tokens %v", request["model"], request["max_tokens"])
 	}
@@ -138,10 +140,8 @@ func TestClaudeContentStreams(t *testing.T) {
 	}
 	// Claude writes the fields in the order of the schema's properties, so the request has to
 	// carry them in the order the page shows them. As a Go map they would go out sorted.
-	raw := <-requests
-	requests2 := make(chan []byte, 1)
-	requests2 <- raw
-	if request := sent(t, requests2); request["stream"] != true {
+	request, raw := sent(t, requests)
+	if request["stream"] != true {
 		t.Errorf("the content request does not ask for a stream")
 	}
 	if want := `"properties":{"sms":{"type":"string"},"email_subject":{"type":"string"},"email_body":{"type":"string"}}`; !bytes.Contains(raw, []byte(want)) {
@@ -172,7 +172,7 @@ func TestClaudeRetryCarriesTheFeedback(t *testing.T) {
 	if _, err := claude.GenerateRule(context.Background(), req); err != nil {
 		t.Fatal(err)
 	}
-	request := sent(t, requests)
+	request, _ := sent(t, requests)
 	body, _ := json.Marshal(request["messages"])
 	if !bytes.Contains(body, []byte(`{\"conditions\":[]}`)) || !bytes.Contains(body, []byte("It needs at least one.")) {
 		t.Errorf("the retry does not carry the rejected reply and the reason: %s", body)
@@ -187,7 +187,7 @@ func TestClaudeErrors(t *testing.T) {
 	for name, tc := range map[string]struct {
 		responses []response
 		want      error // nil: the call succeeds
-		requests  int
+		requests  int   // the SDK retries 429 twice, and 400 and 401 not at all
 	}{
 		"refusal":                     {[]response{{200, "refusal.json"}}, llm.ErrRefused, 1},
 		"truncated":                   {[]response{{200, "truncated.json"}}, llm.ErrTruncated, 1},
@@ -226,13 +226,58 @@ func TestClaudeContentTruncated(t *testing.T) {
 	sent(t, requests)
 }
 
+// A request the API calls wrong is not an outage: a model or an effort that does not exist
+// would fail the same way on every try. It is an error of ours, and none of the typed ones.
+func TestClaudeAWrongRequestIsNotAnOutage(t *testing.T) {
+	claude, requests := replay(t, response{400, "invalid_request.json"})
+	_, err := claude.GenerateRule(context.Background(), ruleRequest())
+	if err == nil || errors.Is(err, llm.ErrUnavailable) || errors.Is(err, llm.ErrRefused) || errors.Is(err, llm.ErrTruncated) {
+		t.Errorf("want an error that is none of the typed ones, got %v", err)
+	}
+	sent(t, requests)
+	if len(requests) != 0 {
+		t.Errorf("a 400 was retried")
+	}
+}
+
+// The provider switch: auto means Claude with a key and the fake without one, and asking for
+// Claude without a key is an error, never the fake.
+func TestFromEnv(t *testing.T) {
+	for _, tc := range []struct {
+		provider, key string
+		want          string // the client's type, or "" for an error
+	}{
+		{"", "", "*llm.Demo"},
+		{"", "a-key", "*llm.Claude"},
+		{"", "  ", "*llm.Demo"}, // only spaces is no key
+		{"auto", "", "*llm.Demo"},
+		{"auto", "a-key", "*llm.Claude"},
+		{"fake", "a-key", "*llm.Demo"},
+		{"claude", "a-key", "*llm.Claude"},
+		{"claude", "", ""},
+		{"Claude", "a-key", ""},
+		{"openai", "a-key", ""},
+	} {
+		env := map[string]string{"LLM_PROVIDER": tc.provider, "ANTHROPIC_API_KEY": tc.key}
+		client, err := llm.FromEnv(func(name string) string { return env[name] })
+		got := ""
+		if err == nil {
+			got = fmt.Sprintf("%T", client)
+		}
+		if got != tc.want {
+			t.Errorf("LLM_PROVIDER=%q with key %q: got %q (error: %v), want %q", tc.provider, tc.key, got, err, tc.want)
+		}
+	}
+}
+
 // TestRecord makes the recordings above. It calls the real API, so it runs only when asked:
 //
 //	LLM_RECORD=1 ANTHROPIC_API_KEY=… go test ./internal/llm -run TestRecord -v
 //
 // It writes rule.json, content.sse, truncated.json and content_truncated.sse, and logs what
 // the spike of item 6 asked: the pieces of a streamed reply and the order of its fields.
-// rate_limited.json and unauthorized.json are written by hand in the shape of the API's errors.
+// rate_limited.json, unauthorized.json and invalid_request.json are written by hand in the shape
+// of the API's errors.
 // refusal.json is rule.json with no content and the stop reason of a refusal: a real one
 // cannot be had on demand without sending something harmful.
 func TestRecord(t *testing.T) {

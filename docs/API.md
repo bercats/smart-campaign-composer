@@ -191,7 +191,7 @@ Present from approval on. The same object is the dashboard event.
 | `gave_up` | Every attempt failed. |
 | `too_long` | The text exceeded the limit for this recipient when it was rendered at send. |
 
-The UI's words for the message statuses: `pending` and `sending` together are "Waiting", `retry` is "Retrying", `sent` is "Sent", `failed` is "Failed", `skipped` is "Skipped". Time left is computed in the page: for each channel, open messages (`pending + sending + retry`) divided by `rate_per_second`, and the larger of the two. A channel with a rate of 0 and open messages has no estimate, and then the page shows none: this is the first snapshot after approval, and the end, when only retries are waiting.
+The UI's words for the message statuses: `pending` and `sending` together are "Waiting", `retry` is "Retrying", `sent` is "Sent", `failed` is "Failed", `skipped` is "Skipped". Time left is computed in the page: for each channel, open messages (`pending + sending + retry`) divided by `rate_per_second`, and the larger of the two. A channel with a rate of 0 and open messages has no estimate, and then the page shows none: this is the first snapshot after approval, and the end, when only retries are waiting. The page says "Finishing up" while the status is `sending` and `pending` is 0 on both channels, and then it shows no time left and no speed line.
 
 ### Campaign summary
 
@@ -228,7 +228,7 @@ A campaign's status changes only through a conditional UPDATE (`WHERE status = e
 
 Rule and content are immutable from `sending` on. There is no `approved` status: approval and queueing are one transaction.
 
-The page shows the step the status dictates. One exception lives in the tab that started a generation: it shows the Messages step while its own stream is open, although the status is still `audience_ready`.
+The page shows the step the status dictates. One exception lives in the tab that started a generation: it shows the Messages step while its own stream is open, and afterwards while it shows that stream's failure, although the status is still `audience_ready`. A refresh shows the Audience step.
 
 ### Generation lease
 
@@ -363,7 +363,7 @@ Once the stream starts the status is **200**, and a failure arrives as an event.
 
 ### POST /campaigns/{id}/content/check
 
-Validates edited texts against the campaign's audience and saves nothing. The editor calls it, debounced, so its counters show the server's numbers.
+Validates edited texts against the campaign's audience and saves nothing. The editor calls it, debounced, so its counters show the server's numbers. The page also calls it once with the `draft` of a failed generation, when the event carries one, because the `failed` event carries problems and no lengths.
 
 Request: `{ "sms": "…", "email_subject": "…", "email_body": "…" }`
 
@@ -389,7 +389,7 @@ On `stale_version` the page keeps the marketer's text, adopts the new version nu
 - **200** `text/html; charset=utf-8`: the saved subject and body in the email layout, rendered for `audience.sample[0]`. It is byte for byte what the worker sends to that person.
 - **404** `not_found` when the campaign does not exist or has no content.
 
-The page loads it as the `src` of an `<iframe sandbox>`. The HTML contains no script. The phone and desktop widths are the iframe's width, 320 or 600 pixels.
+The page loads it as the `src` of an `<iframe sandbox>`. The HTML contains no script. The phone and desktop widths are the iframe's width, 320 or 600 pixels. Inside the preview the sample name is plain text like the rest: the page can mark it only in text it renders itself.
 
 ### POST /campaigns/{id}/approve
 

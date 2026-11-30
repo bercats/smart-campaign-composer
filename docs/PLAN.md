@@ -31,7 +31,7 @@ Due on the night of Fri 4 Dec 2026 (case shared 27 Nov, 7 days). That is the off
 | 10 | Mock provider | no | M | todo |
 | 11 | Worker | yes | L | todo |
 | 12 | Dashboard stream, metrics, health | no | S | todo |
-| 13 | Design handoff review | no | S | todo |
+| 13 | Design handoff review | no | S | done |
 | 14 | Frontend: foundation, brief, audience | no | M | todo |
 | 15 | Frontend: content screen and email layout | no | L | todo |
 | 16 | Frontend: approval, dashboard, states | no | M | todo |
@@ -489,6 +489,7 @@ Needs an API key. Never part of `make test`. Use the eval guide in the `claude-a
   - LLM calls by purpose and outcome, validation failures by reason, LLM latency
   - send attempts by channel and result, retries, queue depth, send latency
 - `/health`: database ping and LLM mode on api; database ping on worker.
+- Decide whether a retry in flight counts as Waiting, as `docs/API.md` says now, or as Retrying (item 13, cut 6).
 
 **Done when.**
 
@@ -517,6 +518,30 @@ Run this as soon as the handoff is in `design/`. It gates items 14 to 16.
 
 Record the verdict and the reasons in `DECISIONS.md` entry 21.
 
+**Outcome: accept, with cuts** (Mon 30 Nov). The handoff is in `design/` and passed all six checks; the evidence is in `DECISIONS.md` entry 21. Items 14 to 16 port it as delivered, except for the list below. Where a frame or `docs/DESIGN_BRIEF.md` disagrees with this list, the list wins.
+
+Cuts, each because the contract cannot supply what the frame shows:
+
+1. **The first name is not tinted inside the final email** (M4, M16, D6). The preview is the worker's bytes in a sandboxed iframe. The tint stays in the SMS bubble and in the email while it streams as plain text.
+2. **M6 shows the failed email draft as plain text,** in M3's form. `email-preview` serves saved content only.
+3. **M6's counters come from `content/check`,** called once with the draft. The `failed` event carries problems and no lengths.
+4. **Error text is the API's `message`,** not the frame's wording: under the field in M10, as the headline of M6 (`failed.message`), and in M5's status line, where the first problem's `message` is followed by "Claude is rewriting it."
+5. **Campaign text carries no `lang` attribute,** in the page and in the email. The campaign has no language field. Without the attribute, never apply `text-transform` to campaign text: uppercase would turn i into I, not İ.
+6. **"Finishing up" shows while the status is `sending` and `pending` is 0 on both channels.** A retry in flight counts as Waiting, so D3's legend can read "Waiting 1" for a moment. The page shows no time left and no speed line in this state, as D3 does, even while `rate_per_second` is still above 0: the retries wait on their backoff, not on the rate. Item 12 decides whether to count it as Retrying instead.
+7. **"Edit brief" is disabled while a generation runs** (A10, M1 to M3, M5, M12, M13): while the tab's own stream is open, or while `generating` is true. The tab that owns the stream holds a campaign fetched before the lease was taken, so the flag alone misses it. The API would answer 409 `generating`.
+8. **"Write the messages" is disabled while the brief is being edited** (A9). It would write for the old brief.
+
+Port notes:
+
+- The frames carry literal values in inline styles. Map them to `design/tokens.css`. Three banner border colours (`#E6D3A3`, `#F3C6C0`, `#C3D1F7`) and two radii (6px, 3px) have no token yet.
+- The frames are fluid. The tablet versions differ only in page padding, 32px to 24px, so one breakpoint is enough.
+- Dialogs are a native `<dialog>`. The frames draw them as a div over an absolute scrim.
+- The email window hugs its content, and the page cannot measure a bare `sandbox` iframe. Item 15 picks a fixed height or `sandbox="allow-same-origin"`.
+- Buttons have no hover style in the handoff. Item 14 adds one.
+- M9, M10 and M14 have a zero-width space inside `{{first_name}}`. Do not copy sample text from those frames into fixtures or tests.
+- Four motions are specified in `design/README.md` and not prototyped: the count-up, the paced reveal, the retry and the digit roll. The reveal holds back a half-arrived `{{first_name}}`, drops its buffer on `invalid` and flushes on `validated`.
+- States with no frame, built from existing parts: Claude declining at the audience step (A6's card with the API's `message`), a failed re-derive over an existing audience (A9 with A6's or A7's alert), a cancelled draft (the strip and the banner), and Stop during a first generation (back to A2).
+
 ### 14. Frontend: foundation, brief, audience
 
 **Build.**
@@ -527,8 +552,9 @@ Record the verdict and the reasons in `DECISIONS.md` entry 21.
 - Mock LLM banner, driven by `/health`.
 - Campaign list with status, and the new-brief form.
 - Audience screen: the rule as readable conditions, counts per channel, sample users, the `unmapped` warning, zero audience, loading and failure.
+- Item 13's cuts 5, 7 and 8, and its port notes.
 
-**Done when.** These screens match the handoff, and every state can be reached with the demo-fake scenarios.
+**Done when.** These screens match the handoff apart from item 13's cuts, and every state can be reached with the demo-fake scenarios.
 
 ### 15. Frontend: content screen and email layout
 
@@ -545,15 +571,16 @@ Record the verdict and the reasons in `DECISIONS.md` entry 21.
 - SMS preview with the counter taken from the server's numbers.
 - Backend: the handoff's email layout replaces the placeholder `html/template`, with placeholders for the subject and the paragraphs.
 - Email preview: the server-rendered layout in a sandboxed iframe, with a mobile and desktop width toggle.
+- Item 13's cuts 1 to 5 and 7, and its port notes on the email window and the paced reveal.
 
-**Done when.** The screen matches the handoff, the preview shows exactly what the worker sends, and there is no `v-html` anywhere.
+**Done when.** The screen matches the handoff apart from item 13's cuts, the preview shows exactly what the worker sends, and there is no `v-html` anywhere.
 
 ### 16. Frontend: approval, dashboard, states
 
 **Build.**
 
 - Approval: confirmation with per-channel counts, the button disabled while the request is in flight, a 409 handled by reloading the state.
-- Dashboard: per-channel progress, retrying, failed with reasons, skipped, send rate, completed.
+- Dashboard: per-channel progress, retrying, failed with reasons, skipped, send rate, completed. "Finishing up" follows item 13's cut 6.
 - Remaining states on every screen: loading, empty, not found, server error, refresh at every step.
 - Vitest tests for the stream reducer and the helpers.
 
@@ -620,3 +647,4 @@ Sessions add to this list. Item 18 copies it into the README.
 - A list of the people whose message failed, and a button to send to them again.
 - A throughput chart on the dashboard.
 - A hint on the dashboard when the worker is not running.
+- Testing the email layout in real mail clients. The provider is a mock, and the layout was checked in a browser at 320 and 600 wide.

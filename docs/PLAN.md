@@ -24,7 +24,7 @@ Due on the night of Fri 4 Dec 2026 (case shared 27 Nov, 7 days). That is the off
 | 3 | API contract and design brief | no | M | done |
 | 4 | Verification rails: spec-test lock, hook, CI | no | S | done |
 | 5 | Segment rule and audience | yes | M | done |
-| 6 | LLM layer and validation loop | yes | L | todo |
+| 6 | LLM layer and validation loop | yes | L | done |
 | 7 | Content: validator, generation, editing | yes | L | todo |
 | 8 | Evals and model defaults | no | M | todo |
 | 9 | Approval and materialization | yes | M | todo |
@@ -323,7 +323,9 @@ Record the findings in `DECISIONS.md` entry 2.
   - `Validate(content, longestFirstName)` returns every problem. Rules: lengths in Unicode code points after substitution (SMS 160, subject 80); only whitelisted variables, starting with `{{first_name}}`; no malformed braces; no empty field.
   - `Render(text, user)`: a plain replacer over the whitelist. Never a Go template.
   - Email layout: a placeholder `html/template` file with the text passed as data. Item 15 replaces it with the layout from the handoff.
-- Incremental field extractor: turns the streamed JSON text into per-field deltas.
+- Incremental field extractor: turns the streamed JSON text into per-field deltas. The spike of item 6 saw deltas cut inside a key, inside `{{first_name}}` and down to one letter. It saw no JSON escape split in two, and nothing rules one out, so the extractor takes that as well.
+- The content loop: the policy of `llm.Rule` (item 6) for the copy, with the `attempt` and `invalid` events. Take the shared part out of `Rule` so both calls run one loop; the locked tests in `internal/llm/rule_spec_test.go` keep guarding it. `ContentRequest` gains the note.
+- The content endpoint calls `Client.StreamContent`. Until then it streams the skeleton's canned text, and the demo fake's two message scenarios ("Messages need a second attempt", "Messages fail three times") reach the screen here. The first version of the content prompt is in `internal/llm/claude.go`.
 - `POST /campaigns/{id}/content`, with an optional note for a regeneration. It streams the events defined in `docs/API.md`, stores the validated content, and moves the campaign from `audience_ready` to `content_ready`. It can be called again in `content_ready`.
 - The generation lease from item 3: one generation per campaign at a time, a second POST answers 409. While it is live, deriving the audience and saving content answer 409 too.
 - `PUT /campaigns/{id}/content` saves a manual edit and increments `content_version`. An invalid edit is refused with every problem and nothing is saved. It is allowed in `audience_ready` too, so the last draft of a failed generation can be fixed by hand.
@@ -650,3 +652,6 @@ Sessions add to this list. Item 18 copies it into the README.
 - A throughput chart on the dashboard.
 - A hint on the dashboard when the worker is not running.
 - Testing the email layout in real mail clients. The provider is a mock, and the layout was checked in a browser at 320 and 600 wide.
+- A second model as a fallback when Claude declines a brief. A refusal is shown to the marketer and is not retried.
+- Recordings of a real refusal and a real 429 for the wire tests. Both bodies are written by hand in the API's shape.
+- Prompt caching. It is not set up: the rule request is about 1,600 input tokens, and whether that is enough to be cached was not measured.

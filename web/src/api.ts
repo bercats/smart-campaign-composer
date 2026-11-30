@@ -36,7 +36,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 
 async function errorMessage(res: Response): Promise<string> {
   const body = await res.json().catch(() => null)
-  return body?.error ?? `${res.status} ${res.statusText}`
+  return body?.error?.message ?? `${res.status} ${res.statusText}`
 }
 
 export const listCampaigns = () => call<Campaign[]>('GET', '/campaigns')

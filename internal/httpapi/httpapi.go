@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -40,9 +42,11 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Brief string `json:"brief"`
 	}
-	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&in)
-	if err != nil || strings.TrimSpace(in.Brief) == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "brief is required"})
+	if !readJSON(w, r, &in) {
+		return
+	}
+	if problems := briefProblems(in.Brief); problems != nil {
+		writeError(w, http.StatusUnprocessableEntity, "validation_failed", "The brief needs a change.", problems, nil)
 		return
 	}
 	c, err := campaign.Create(r.Context(), s.db, in.Brief)
@@ -87,7 +91,7 @@ func (s *server) change(apply func(context.Context, *pgxpool.Pool, int64) error)
 			return
 		}
 		if applyErr != nil {
-			writeJSON(w, http.StatusConflict, map[string]any{"error": applyErr.Error(), "campaign": c})
+			conflict(w, c)
 			return
 		}
 		writeJSON(w, http.StatusOK, c)
@@ -117,11 +121,12 @@ func (s *server) content(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id := pathID(r)
 	c, err := campaign.Get(ctx, s.db, id)
-	if err == nil && c.Status != "audience_ready" {
-		err = campaign.ErrConflict
-	}
 	if err != nil {
 		fail(w, err)
+		return
+	}
+	if c.Status != "audience_ready" {
+		conflict(w, c)
 		return
 	}
 
@@ -211,17 +216,68 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	json.NewEncoder(w).Encode(v)
 }
 
-// fail maps an error to a status code. Unexpected errors are logged and hidden from the client.
-func fail(w http.ResponseWriter, err error) {
-	status := http.StatusInternalServerError
-	message := "internal error"
-	switch {
-	case errors.Is(err, campaign.ErrNotFound):
-		status, message = http.StatusNotFound, err.Error()
-	case errors.Is(err, campaign.ErrConflict):
-		status, message = http.StatusConflict, err.Error()
-	default:
-		slog.Error("request failed", "err", err)
+// readJSON decodes the request body into v. An empty body leaves v as it is, since some
+// actions take an optional body. On a body it cannot read it answers 400 and returns false.
+func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(v)
+	if err != nil && err != io.EOF {
+		writeError(w, http.StatusBadRequest, "bad_request", "The request could not be read.", nil, nil)
+		return false
 	}
-	writeJSON(w, status, map[string]string{"error": message})
+	return true
+}
+
+// problem is one broken rule, in the shape of docs/API.md. Field, Limit and Actual are null
+// when they do not apply.
+type problem struct {
+	Field   *string `json:"field"`
+	Code    string  `json:"code"`
+	Message string  `json:"message"`
+	Limit   *int    `json:"limit"`
+	Actual  *int    `json:"actual"`
+}
+
+const briefLimit = 2000 // Unicode code points
+
+// briefProblems checks a brief: not empty after trimming, and within the limit.
+func briefProblems(brief string) []problem {
+	n := utf8.RuneCountInString(brief)
+	switch {
+	case strings.TrimSpace(brief) == "":
+		return []problem{{Field: new("brief"), Code: "required", Message: "Write a brief first."}}
+	case n > briefLimit:
+		return []problem{{
+			Field: new("brief"), Code: "too_long", Limit: new(briefLimit), Actual: &n,
+			Message: fmt.Sprintf("The brief is %d characters. The limit is %d.", n, briefLimit),
+		}}
+	}
+	return nil
+}
+
+// writeError writes the error envelope of docs/API.md. problems is sent as [] when nil, and
+// c, the current campaign, is sent only with a 409.
+func writeError(w http.ResponseWriter, status int, code, message string, problems []problem, c *campaign.Campaign) {
+	if problems == nil {
+		problems = []problem{}
+	}
+	writeJSON(w, status, map[string]any{
+		"error":    map[string]any{"code": code, "message": message, "problems": problems},
+		"campaign": c,
+	})
+}
+
+// conflict answers 409 with the campaign as it is now, so the page can adopt it.
+func conflict(w http.ResponseWriter, c campaign.Campaign) {
+	writeError(w, http.StatusConflict, "wrong_status", "The campaign changed, and this action is no longer possible.", nil, &c)
+}
+
+// fail answers for an error that carries no campaign. Unexpected errors are logged and hidden
+// from the client.
+func fail(w http.ResponseWriter, err error) {
+	if errors.Is(err, campaign.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "This campaign does not exist.", nil, nil)
+		return
+	}
+	slog.Error("request failed", "err", err)
+	writeError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil, nil)
 }

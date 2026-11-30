@@ -473,12 +473,22 @@ The eight cuts and the port notes are in `docs/PLAN.md` item 13. `docs/API.md` c
 Supporting choices:
 
 - Database behaviour is tested against real Postgres.
-- `make test` runs in containers.
+- `make test` runs the Go and Vitest suites in containers.
+- The spec-test checksum runs on the host with `shasum` or `sha256sum`, not in a container. A bind mount can serve a stale copy of a file that has just changed.
+- The hook that guards locked files fails closed: if it cannot run, the edit is refused.
+- The `spec-writer` subagent has the Write tool and nothing else, so it cannot read an implementation.
 - Compiler tests assert properties, not SQL strings.
 - Delivery guarantees are asserted at the mock provider's ledger.
 
 **Why.** An author who has not seen the implementation cannot write tests that mirror its bugs. Red-then-green commits show how AI output was verified.
 
-**Cost, and when to revisit.** A spec test can be wrong; the fix is a separate, approved commit. The lock is tamper-evident, not tamper-proof.
+**Cost, and when to revisit.** A spec test can be wrong; the fix is a separate, approved commit. The lock is tamper-evident, not tamper-proof: a lock that was regenerated or emptied passes `make verify-spec` and shows only in the diff. The hook compares paths as written, so a path in another letter case gets past it on macOS, and `make verify-spec` then fails. A spec test that was never locked is not reported. The hook needs `python3` on the host. A new `spec-writer` run cannot overwrite a file it did not write, so a correction continues the run that wrote the file.
 
-**Status:** planned. **Evidence.** To fill: the red and green commits per part. From item 1 (`6d1914c`): `make test` runs the Go and Vitest suites in containers. A decoding bug planted in `web/src/api.ts` made it exit 1, and it passed again once the bug was removed. From item 2 (`87a7e75`): `make test` starts a throwaway Postgres on tmpfs and runs the integration tests against it (`-tags integration -p 1`); without `TEST_DATABASE_URL` they fail rather than skip.
+**Status:** rails built in item 4; the six parts are planned. **Evidence.** To fill: the red and green commits per part. From item 1 (`6d1914c`): `make test` runs the Go and Vitest suites in containers. A decoding bug planted in `web/src/api.ts` made it exit 1, and it passed again once the bug was removed. From item 2 (`87a7e75`): `make test` starts a throwaway Postgres on tmpfs and runs the integration tests against it (`-tags integration -p 1`); without `TEST_DATABASE_URL` they fail rather than skip. From item 4 (`ba2109a`), checked in a throwaway copy of the tree with one locked spec test, so the repository's own lock stayed empty:
+
+- **Hook.** `.claude/hooks/spec_guard_test.py`, 5 tests. In a new headless session, an Edit of the locked test and an Edit of `spec-tests.lock` were both refused with the hook's stop-and-ask message, and the checksums of both files were unchanged afterwards. A Write of a new `*_spec_test.go` in the same session succeeded.
+- **Fails closed.** With the script removed, and again with the hook command replaced by `exit 1`, a new session's Write was blocked and no file appeared. The second case reported `blocking because onFailure is "block"`.
+- **Shell changes.** After an append to the locked test, `make verify-spec` failed 10 times out of 10 when run at once, and `make test` exited 2 before any Compose step. A deleted locked test and a deleted lock file both fail. A new, unlocked spec test passes.
+- **Why the checksum is on the host.** The first version ran `sha256sum` in a container on a bind mount. Under OrbStack the container read the old content of a file that had just been appended to, in 2 rounds out of 3 inside the worktree, and `make verify-spec` passed on a tampered test.
+- **Subagent.** `spec-writer` was listed among the agents of a new session. Given the `go doc` of a one-function stub package and three spec entries, it made one tool call, a Write of one `*_spec_test.go`. `go vet` was clean. Against the stub, 20 tests and subtests failed on assertions with no panic; against a correct implementation they passed. Asked for its tools, it listed Write only. A new run could not overwrite a file it had not written.
+- **CI.** GitHub Actions run 46412380445 on `ba2109a` passed in 1 min 40 s: the guard tests, then `make test`.

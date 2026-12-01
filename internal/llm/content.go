@@ -32,15 +32,22 @@ type Event struct {
 // marketer's wish for this version, which may be empty. A reply is accepted when its text
 // decodes with encoding/json into a content.Content and content.Validate reports no problem.
 //
+// current is the copy as it is saved, or nil when there is none. A note is about that copy,
+// so with a note every call carries current too, and "Shorter" means shorter than it is.
+// Without a note new copy is wanted, and current is left out.
+//
 // on hears every Event in the order it happens: an attempt begins, its draft arrives piece
 // by piece, and, when it was not accepted and another follows, why.
-func Content(ctx context.Context, c Client, brief, note, longestFirstName string, on func(Event)) (content.Content, error) {
+func Content(ctx context.Context, c Client, brief, note string, current *content.Content, longestFirstName string, on func(Event)) (content.Content, error) {
+	if note == "" {
+		current = nil
+	}
 	var accepted content.Content
 	err := loop(ctx,
 		func(a attempt) (string, error) {
 			on(Event{Attempt: a.n})
 			draft := fields{emit: func(field, text string) { on(Event{Attempt: a.n, Field: field, Text: text}) }}
-			return c.StreamContent(ctx, ContentRequest{Brief: brief, Note: note, Rejected: a.rejected, Feedback: a.feedback, MaxTokens: a.maxTokens}, draft.write)
+			return c.StreamContent(ctx, ContentRequest{Brief: brief, Note: note, Current: current, Rejected: a.rejected, Feedback: a.feedback, MaxTokens: a.maxTokens}, draft.write)
 		},
 		func(text string, _ attempt) ([]error, error) {
 			accepted = content.Content{}

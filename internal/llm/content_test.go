@@ -13,12 +13,16 @@ import (
 )
 
 // The loop itself is guarded by the locked tests of Rule, which runs on the same code. These
-// tests are about what Content adds: the copy's validator, the note and the events.
+// tests are about what Content adds: the copy's validator, the note with the copy it is
+// about, and the events.
 
 const (
 	copyValid   = `{"sms":"Selam {{first_name}}!","email_subject":"Sepetin seni bekliyor","email_body":"Merhaba {{first_name}},\n\nGörüşmek üzere!"}`
 	copyUnknown = `{"sms":"Selam {{last_name}}!","email_subject":"Sepetin seni bekliyor","email_body":"Merhaba"}`
 )
+
+// saved is the copy as the campaign has it, with a marketer's edit in it.
+var saved = content.Content{SMS: "{{first_name}}, kod SEPET30", EmailSubject: "Konu", EmailBody: "Gövde"}
 
 // copyTooLong is 161 characters for a first name of 4, and fits for none.
 var copyTooLong = `{"sms":"{{first_name}}` + strings.Repeat("a", 157) + `","email_subject":"Sepetin seni bekliyor","email_body":"Merhaba"}`
@@ -28,7 +32,7 @@ var copyTooLong = `{"sms":"{{first_name}}` + strings.Repeat("a", 157) + `","emai
 func trace(t *testing.T, c *llm.Scripted) (content.Content, []string, error) {
 	t.Helper()
 	var events []string
-	got, err := llm.Content(context.Background(), c, "the brief", "Shorter", "Ayşe", func(e llm.Event) {
+	got, err := llm.Content(context.Background(), c, "the brief", "Shorter", &saved, "Ayşe", func(e llm.Event) {
 		line := fmt.Sprintf("attempt %d", e.Attempt)
 		switch {
 		case e.Text != "":
@@ -70,6 +74,21 @@ func TestContentAcceptsValidCopyAndReportsItsDraft(t *testing.T) {
 	if r := c.ContentRequests[0]; r.Brief != "the brief" || r.Note != "Shorter" || r.Rejected != "" || r.Feedback != nil || r.MaxTokens != llm.MaxTokens {
 		t.Errorf("the first request: %+v", r)
 	}
+	if r := c.ContentRequests[0]; r.Current == nil || *r.Current != saved {
+		t.Errorf("a note travels with the copy it is about, got %+v", r.Current)
+	}
+}
+
+// Without a note new copy is wanted: the saved copy stays out of the request, so the model
+// writes from the brief and not from what is there.
+func TestContentWithoutANoteLeavesTheSavedCopyOut(t *testing.T) {
+	c := &llm.Scripted{Replies: []llm.Reply{{Text: copyValid}}}
+	if _, err := llm.Content(context.Background(), c, "the brief", "", &saved, "Ayşe", func(llm.Event) {}); err != nil {
+		t.Fatal(err)
+	}
+	if r := c.ContentRequests[0]; r.Current != nil || r.Note != "" {
+		t.Errorf("the request: note %q, current %+v", r.Note, r.Current)
+	}
 }
 
 // Copy the validator refuses goes back with the validator's own sentence, and the page hears
@@ -96,6 +115,9 @@ func TestContentRetriesWithTheValidatorsMessage(t *testing.T) {
 	}
 	if r := c.ContentRequests[1]; r.Rejected != copyTooLong || !slices.Equal(r.Feedback, []string{problems[0].Message}) || r.Note != "Shorter" {
 		t.Errorf("the second request: rejected %.30q, feedback %q, note %q", r.Rejected, r.Feedback, r.Note)
+	}
+	if r := c.ContentRequests[1]; r.Current == nil || *r.Current != saved {
+		t.Errorf("a retry still carries the saved copy, got %+v", r.Current)
 	}
 }
 
@@ -142,7 +164,7 @@ func TestContentRetriesACutOffReplyWithMoreTokens(t *testing.T) {
 // attempt that is accepted, and three that are not.
 func TestDemoMessageScenariosThroughTheLoop(t *testing.T) {
 	run := func(label string) (content.Content, error) {
-		return llm.Content(context.Background(), &llm.Demo{}, scenarioBrief(t, label), "", "Abdurrahman Muhammed", func(llm.Event) {})
+		return llm.Content(context.Background(), &llm.Demo{}, scenarioBrief(t, label), "", nil, "Abdurrahman Muhammed", func(llm.Event) {})
 	}
 	if got, err := run("Messages need a second attempt"); err != nil || got.SMS == "" {
 		t.Errorf("second attempt: %+v, %v", got, err)
@@ -151,7 +173,7 @@ func TestDemoMessageScenariosThroughTheLoop(t *testing.T) {
 	if _, err := run("Messages fail three times"); !errors.As(err, &failed) || len(failed.Attempts) != llm.MaxAttempts {
 		t.Errorf("three failures: %v", err)
 	}
-	if got, err := llm.Content(context.Background(), &llm.Demo{}, "no marker", "", "Abdurrahman Muhammed", func(llm.Event) {}); err != nil || got.EmailBody == "" {
+	if got, err := llm.Content(context.Background(), &llm.Demo{}, "no marker", "", nil, "Abdurrahman Muhammed", func(llm.Event) {}); err != nil || got.EmailBody == "" {
 		t.Errorf("no marker: %+v, %v", got, err)
 	}
 }

@@ -357,7 +357,7 @@ Record the findings in `DECISIONS.md` entry 2.
 - A line break in the subject is not refused (see "Deferred and out of scope").
 - `content_version` also goes up when the audience is derived, so an edit checked against the old audience is stale.
 - A generation gives up after 2 minutes and its lease lasts 2 minutes 15 seconds.
-- A regeneration gives Claude the brief and the note, not the current messages.
+- A regeneration gave Claude the brief and the note, not the current messages. Changed before item 8: with a note it gives the saved messages too, so "Shorter" shortens them and a saved edit is kept (`DECISIONS.md` row 35).
 
 ### 8. Evals and model defaults
 
@@ -584,7 +584,7 @@ Port notes:
   - validation problems per field
   - failure after three attempts
   - edit mode, saved through the server
-  - regenerate with a note
+  - regenerate with a note. The note is about the saved messages, so an editor with unsaved text saves first.
 - SMS preview with the counter taken from the server's numbers.
 - Backend: the handoff's email layout replaces the placeholder `html/template`, with placeholders for the subject and the paragraphs. From item 7: the file is `internal/content/email.html`, and `content.Email` hands it `.Subject` and `.Paragraphs`, each paragraph as its lines. Keep the handoff's `<!--[if mso]>` wrapper: it is what holds the width in Outlook.
 - Email preview: the server-rendered layout in a sandboxed iframe, with a mobile and desktop width toggle.
@@ -668,6 +668,6 @@ Sessions add to this list. Item 18 copies it into the README.
 - A second model as a fallback when Claude declines a brief. A refusal is shown to the marketer and is not retried.
 - Recordings of a real refusal and a real 429 for the wire tests. Both bodies are written by hand in the API's shape.
 - A line break in the email subject is not refused. The mock provider takes the subject as a JSON field, so nothing can be injected. A sender that writes raw SMTP headers would have to encode or refuse it.
-- Giving Claude the current messages when the marketer asks for changes. A regeneration sends the brief and the note, so "shorter" means short, not shorter than before.
+- A version check on a regeneration. `POST /campaigns/{id}/content` carries no `content_version`, so a tab that has not yet shown an edit saved in another tab can start a generation over it: without a note the edit is replaced, with a note it is what Claude changes.
 - A keep-alive in the content stream. nginx waits 150 seconds for the next byte, which covers the 2 minutes a generation may take.
 - Prompt caching. It is not set up: the rule request is about 1,600 input tokens, and whether that is enough to be cached was not measured.

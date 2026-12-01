@@ -95,14 +95,26 @@ func TestTheDatabaseDecidesWhoWritesTheCopy(t *testing.T) {
 	}
 	ok("end", campaign.EndGeneration(ctx, pool, id, second))
 
+	// A lease that ran out no longer keeps an edit out. The edit is saved, and the generation
+	// that held the lease finds it gone: it saves nothing over the edit.
+	late, err := campaign.StartGeneration(ctx, pool, id, time.Millisecond)
+	ok("another short lease", err)
+	time.Sleep(50 * time.Millisecond)
+	edit := content.Content{SMS: "edit", EmailSubject: "s", EmailBody: "b"}
+	ok("an edit after the lease ran out", campaign.SaveContent(ctx, pool, id, 3, edit, lengths))
+	refused("a save by the late generation over the edit", campaign.SaveGenerated(ctx, pool, id, late, copy, lengths))
+	if c := now(); *c.Content != edit || c.ContentVersion != 4 {
+		t.Errorf("the late generation overwrote the edit: %+v", c)
+	}
+
 	// Deriving the audience again discards the copy with its lengths and moves the version on:
 	// an edit that was checked against the audience before is stale now.
 	ok("derive again", campaign.DeriveAudience(ctx, pool, id, "b", ruleBrief))
-	if c := now(); c.Status != "audience_ready" || c.Content != nil || c.Lengths != nil || c.ContentVersion != 4 {
+	if c := now(); c.Status != "audience_ready" || c.Content != nil || c.Lengths != nil || c.ContentVersion != 5 {
 		t.Errorf("after deriving again: %+v", c)
 	}
-	refused("an edit from before the audience was derived again", campaign.SaveContent(ctx, pool, id, 3, copy, lengths))
-	ok("an edit from after it", campaign.SaveContent(ctx, pool, id, 4, copy, lengths))
+	refused("an edit from before the audience was derived again", campaign.SaveContent(ctx, pool, id, 4, copy, lengths))
+	ok("an edit from after it", campaign.SaveContent(ctx, pool, id, 5, copy, lengths))
 }
 
 // The longest first name is counted in code points, like the limits, over everyone the rule

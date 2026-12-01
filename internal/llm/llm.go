@@ -11,6 +11,8 @@ package llm
 import (
 	"context"
 	"errors"
+
+	"github.com/bercats/smart-campaign-composer/internal/content"
 )
 
 // The errors of a Client. Check them with errors.Is.
@@ -24,8 +26,9 @@ var (
 	ErrUnavailable = errors.New("llm: the model is unavailable")
 )
 
-// Client is one call to a model. Its methods take the brief, the catalog and feedback, and
-// nothing else: there is no parameter through which recipient data could reach a model.
+// Client is one call to a model. Its methods take the brief, the catalog, the campaign's own
+// copy and feedback, and nothing else: there is no parameter through which recipient data
+// could reach a model.
 //
 // Both methods return the model's reply as text. The reply is meant to be JSON, and nothing
 // has checked it. A call that fails returns one of these, for which errors.Is holds:
@@ -64,6 +67,10 @@ type ContentRequest struct {
 	// Note is what the marketer asked of this version, such as "Shorter". It is empty when
 	// they asked for nothing. A Client passes it to the model as data, like the brief.
 	Note string
+	// Current is the copy as it is saved, which Note is about: the model changes these texts
+	// as Note asks and does not start again from the brief. It is nil when there is no Note
+	// or no copy yet. Its variables are as written, {{first_name}} and never a name.
+	Current *content.Content
 	// Rejected is the previous reply, which was not accepted. It is empty on a first call.
 	Rejected string
 	// Feedback says why Rejected was not accepted, one sentence per reason.

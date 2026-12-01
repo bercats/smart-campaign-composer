@@ -62,7 +62,7 @@ Breaking one of these is a bug even when the tests pass. The item in brackets is
 2. Consent is enforced by the backend in SQL, at materialization and again at send. It is never a field of the rule. [9, 11]
 3. Limits are counted in Unicode code points after variable substitution with the longest first name in the audience: SMS 160, email subject 80. The backend is the only validator. [7]
 4. Only whitelisted `{{variables}}` are substituted, with a plain replacer. LLM or marketer text is never parsed as a Go template and never rendered with `v-html`. [7, 15]
-5. Claude never receives recipient data. It sees the brief, the field catalog and validation feedback. [6]
+5. Claude never receives recipient data. It sees the brief, the field catalog and validation feedback, and for the copy the marketer's note and the saved copy with its variables unfilled. [6, 7]
 6. A campaign's status changes only through a conditional UPDATE (`WHERE status = expected`). Approval and message insertion are one transaction. Rule and content are immutable after approval. [9]
 7. There is one `messages` row per (campaign, user, channel). The message id is the `Idempotency-Key` on every attempt. [2, 11]
 8. The worker never holds a database lock across an HTTP call. Every finalize is fenced by `attempts`. [11]

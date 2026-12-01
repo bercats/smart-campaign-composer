@@ -114,8 +114,9 @@ func (s *server) content(w http.ResponseWriter, r *http.Request) {
 			slog.Error("give back the generation lease", "campaign", id, "err", err)
 		}
 	}()
-	// Read under the lease: while it is held the audience cannot be derived again, so the
-	// brief and the longest name are those the copy is saved beside.
+	// Read under the lease: while it is held the audience cannot be derived again and no edit
+	// can be saved, so the brief and the longest name are those the copy is saved beside, and
+	// the copy a note is about is the one this generation replaces.
 	c, longest, ok := s.forCopy(w, r, id, false, nil)
 	if !ok {
 		return
@@ -131,7 +132,7 @@ func (s *server) content(w http.ResponseWriter, r *http.Request) {
 	var draft map[string]string // the texts of the attempt that is running, as the page has them
 	ctx, cancel := context.WithTimeout(r.Context(), contentDeadline)
 	defer cancel()
-	copy, err := llm.Content(ctx, s.llm, c.Brief, in.Note, longest, func(e llm.Event) {
+	copy, err := llm.Content(ctx, s.llm, c.Brief, in.Note, c.Content, longest, func(e llm.Event) {
 		switch {
 		case e.Text != "":
 			draft[e.Field] += e.Text

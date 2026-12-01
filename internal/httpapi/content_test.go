@@ -282,6 +282,38 @@ func TestContentCarriesTheNoteAndTheFeedback(t *testing.T) {
 	}
 }
 
+// A note is about the copy as it is saved, a marketer's edit included: that copy travels to
+// the model with the note. Without a note the model is asked for new copy, and with no copy
+// saved yet a note travels alone.
+func TestANoteTravelsWithTheSavedCopy(t *testing.T) {
+	valid := `{"sms":"s","email_subject":"s","email_body":"b"}`
+	model := &llm.Scripted{Replies: []llm.Reply{{Text: exampleRule}, {Text: valid}, {Text: valid}, {Text: valid}}}
+	api := httptest.NewServer(httpapi.New(db.Open(t), model))
+	defer api.Close()
+	_, url := ready(t, api.URL, "the brief")
+
+	generate(t, url, `{"note": "Friendlier"}`) // nothing is saved yet
+	edit := content.Content{SMS: "{{first_name}}, kod SEPET30", EmailSubject: "Konu", EmailBody: "Elle yazıldı"}
+	body, _ := json.Marshal(map[string]any{"content_version": get(t, url).ContentVersion, "sms": edit.SMS, "email_subject": edit.EmailSubject, "email_body": edit.EmailBody})
+	request(t, "PUT", url+"/content", string(body), http.StatusOK, nil)
+	generate(t, url, `{"note": "Shorter"}`)
+	generate(t, url, ``)
+
+	if len(model.ContentRequests) != 3 {
+		t.Fatalf("the model was asked %d times, want 3", len(model.ContentRequests))
+	}
+	first, withNote, without := model.ContentRequests[0], model.ContentRequests[1], model.ContentRequests[2]
+	if first.Note != "Friendlier" || first.Current != nil {
+		t.Errorf("with no copy saved: note %q, current %+v", first.Note, first.Current)
+	}
+	if withNote.Note != "Shorter" || withNote.Current == nil || *withNote.Current != edit {
+		t.Errorf("a note after an edit: note %q, current %+v, want the edit", withNote.Note, withNote.Current)
+	}
+	if without.Current != nil {
+		t.Errorf("without a note the saved copy went along: %+v", without.Current)
+	}
+}
+
 // Each way the model can fail ends the stream with its code. Nothing is saved, and the lease
 // is given back.
 func TestContentAnswersForTheModelsFailures(t *testing.T) {
@@ -392,6 +424,15 @@ func TestOneGenerationAtATime(t *testing.T) {
 	events := <-done
 	if c := get(t, url); len(events) == 0 || events[len(events)-1].Type != "validated" || c.Generating || c.ContentVersion != 2 {
 		t.Fatalf("after the generation: %q, %+v", shape(events), c)
+	}
+	// The edit that was refused while the model wrote started from version 1, and the
+	// generation saved version 2. Sent again, the edit is stale: it cannot replace copy its
+	// editor has not shown, and the generation did not replace an edit, since none was saved.
+	if code := conflictCode(t, "PUT", url+"/content", `{"content_version": 1, `+copy); code != "stale_version" {
+		t.Errorf("the refused edit sent again after the generation: %s, want stale_version", code)
+	}
+	if c := get(t, url); c.ContentVersion != 2 || c.Content.SMS == "s" {
+		t.Errorf("the stale edit changed the generation's copy: %+v", c)
 	}
 
 	// A stream that was killed never gave its lease back. Until it runs out nothing starts.

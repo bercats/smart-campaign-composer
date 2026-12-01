@@ -241,9 +241,10 @@ One content generation runs per campaign at a time.
 
 - `POST /campaigns/{id}/content` takes the lease with a conditional UPDATE on the database clock before it streams, and before it reads the brief and the audience it writes for.
 - The lease is released when the stream ends: validated, failed, or the client disconnected. After a crash it expires on its own, 2 minutes and 15 seconds after it was taken: a generation gives up after 2 minutes, so one that is still running always holds its lease.
-- The lease is also what a generation saves with. One whose lease ran out and was taken by another saves nothing.
+- The lease is also what a generation saves with. One whose lease ran out and was taken by another, or was cleared by a saved edit, saves nothing.
 - `generating` is `true` while a lease is live.
 - **While it is live, deriving the audience, starting another generation, and saving content answer 409 `generating`.**
+- **A generation never replaces an edit that was saved while it ran, because none can be.** The refused edit stays in its editor. When the generation has saved, the version has moved on, and the same save answers `stale_version`: [PUT](#put-campaignsidcontent) says what the page does then.
 - **Approve and cancel are not blocked.** If one of them wins, the running generation finds the status changed, saves nothing, and ends its stream with `failed` and code `conflict`.
 - A tab that sees `generating: true` without owning the stream polls `GET /campaigns/{id}` every two seconds until it is `false`.
 
@@ -322,6 +323,9 @@ Two calls at the same moment each ask Claude, and the one that finishes last win
 Generates the three texts. The response is a stream of newline-delimited JSON, `Content-Type: application/x-ndjson`, one event per line. It is a POST read with `fetch`, never an `EventSource`, because a reconnect must not start a second generation.
 
 Request: empty, or `{ "note": "…" }` with the marketer's instruction for this version (at most 500).
+
+- **With a note,** Claude is given the saved messages with it and changes them as the note asks. "Shorter" means shorter than they are, and what the note does not ask to change stays as it is, an edit the marketer saved included. The messages are read under the lease, so they are the ones this generation replaces. Text in an editor that was not saved is not among them: the page saves it first.
+- **Without a note,** or with no messages saved yet, Claude writes from the brief alone.
 
 Before the stream starts, the usual answers apply:
 

@@ -283,7 +283,7 @@ One content generation runs per campaign at a time.
 - `llm` is `claude` or `fake`. The page shows the demo banner when it is `fake`.
 - `scenarios` is the demo fake's list: a label and a ready-made brief that triggers one state. It is empty when `llm` is `claude`. The page offers them in the banner and never needs to know the markers. There are four: "Messages need a second attempt", "Messages fail three times", "Nobody to send to" and "Part of the brief can't be applied". Each brief ends in a visible marker such as `[demo: nobody]`.
 - `llm` follows `LLM_PROVIDER`: `auto` (the default) is `claude` when `ANTHROPIC_API_KEY` is set and `fake` when it is not. With `claude` and no key the api does not start.
-- The worker and the mock provider have their own `/health`, and the api and worker serve `/metrics` in Prometheus format. None of them is proxied to the browser.
+- The worker and the mock provider have their own `/health`, and the api and worker serve `/metrics` in Prometheus format. None of them is proxied to the browser. What the worker sends to the mock provider, and what the provider answers, is in the package comment of `internal/mockprovider`.
 
 ### POST /campaigns
 

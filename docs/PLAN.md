@@ -28,7 +28,7 @@ Due on the night of Fri 4 Dec 2026 (case shared 27 Nov, 7 days). That is the off
 | 7 | Content: validator, generation, editing | yes | L | done |
 | 8 | Evals and model defaults | no | M | done |
 | 9 | Approval and materialization | yes | M | done |
-| 10 | Mock provider | no | M | todo |
+| 10 | Mock provider | no | M | done |
 | 11 | Worker | yes | L | todo |
 | 12 | Dashboard stream, metrics, health | no | S | todo |
 | 13 | Design handoff review | no | S | done |
@@ -519,6 +519,17 @@ Needs an API key. Never part of `make test`. Use the eval guide in the `claude-a
 - The same test compares every column of every message row before and after a repeated approval, so nothing in the approval path may touch a row that exists.
 - Approval inserts `pending` rows with `next_attempt_at = now()` and `skipped` rows that the claim never sees.
 
+**From item 10.**
+
+- The provider's contract is its package comment: `go doc -all ./internal/mockprovider`. A test mounts `mockprovider.New(Config{…})` with `httptest` and reads `Deliveries()` and `Stats()` from it. That text is what the `spec-writer` gets for the chaos run.
+- **The failures are off by default, and this item turns them on.** The skeleton's worker stalls on them, and the bare page had to keep completing the flow. The mix in `.env.example` becomes the default of `mockprovider.FromEnv` in the same change that makes the worker retry. Three places then change with it: the comment block in `.env.example`, the empty-environment case of `TestFromEnv`, and the status paragraph of `CLAUDE.md`.
+- **Go's HTTP client sends a request again by itself** when it carries `Idempotency-Key` and the server closes a reused connection without an answer. Measured in a scratch test: one `client.Do`, two requests at the server. That second request never waited on the limiter, which breaks invariant 9. With `req.GetBody = nil` the server saw one. The skeleton's `sender.send` has the resend today.
+- A key whose delivery was recorded and then answered 500, or dropped, is answered 200 with the same delivery id on a later attempt, and counted in `duplicates_suppressed`. That later attempt draws a failure like any other.
+- A refused recipient is refused on every attempt. With the mix on, five of them at the head of the queue were enough to stop the skeleton for good.
+- The provider's limit is a fixed window: at most 100 requests per clock second per channel, whatever they are answered, and `peak_per_second` counts the same way. A sender paced at exactly 100 a second lands 101 in one clock second when a single request arrives late, and gets a 429 for it. So the cap is not asserted as `peak_per_second <= 100`. Set `Config.Limit` high, so the provider's limit cannot hide the worker's, and assert the pace on the `At` times of `Deliveries()` over a longer span.
+- `max_per_recipient` in `/stats` is 1 when nobody received two messages on a channel since the provider started or was reset. After a single campaign that is the "zero duplicates at the provider" of the done-when, and no idempotency key can fake it. The ledger is in memory, so a restarted provider starts from zero.
+- With the mix of `.env.example` about one attempt in ten fails, so five failures in a row happen to about one message in 100,000.
+
 **Done when.** The spec tests are green, and a 5,000-user campaign under the default failure rates completes with zero duplicates at the provider.
 
 ### 12. Dashboard stream, metrics, health
@@ -702,3 +713,6 @@ Sessions add to this list. Item 18 copies it into the README.
 - A line break in the email subject is not refused. The mock provider takes the subject as a JSON field, so nothing can be injected. A sender that writes raw SMTP headers would have to encode or refuse it.
 - A keep-alive in the content stream. nginx waits 150 seconds for the next byte, which covers the 2 minutes a generation may take.
 - Prompt caching. It is not set up: the rule request is about 1,600 input tokens, and whether that is enough to be cached was not measured.
+- The mock provider's ledger is in memory. It is lost when the provider restarts, grows until `POST /reset`, and keeps the recipient of a delivery but not the text.
+- The mock provider answers a key that comes back with another recipient or text as a repeat. A real one refuses that.
+- The mock provider's stats are not on the page and its port is not published. They are read with `docker compose exec mockprovider wget -qO- http://localhost:8082/stats`.

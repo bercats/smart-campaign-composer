@@ -18,6 +18,14 @@
 // {{first_name}} between them.
 package content
 
+import (
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode/utf8"
+)
+
 // The limits of a text as a recipient receives it, in Unicode code points.
 const (
 	SMSLimit     = 160
@@ -105,12 +113,53 @@ func (p Problem) Error() string { return p.Message }
 // longestFirstName is the first name with the most code points among the campaign's
 // audience. The caller loads it. Validate uses it as it is, an empty one included.
 func Validate(c Content, longestFirstName string) []Problem {
-	return []Problem{{Code: notImplemented, Message: "content: not implemented"}}
+	lengths := Measure(c, longestFirstName)
+	var problems []Problem
+	for _, f := range []struct {
+		field, name, text string
+		length            *Length // nil for a text without a limit
+	}{
+		{FieldSMS, "The SMS", c.SMS, &lengths.SMS},
+		{FieldEmailSubject, "The email subject", c.EmailSubject, &lengths.EmailSubject},
+		{FieldEmailBody, "The email body", c.EmailBody, nil},
+	} {
+		add := func(p Problem) {
+			p.Field = f.field
+			problems = append(problems, p)
+		}
+		if strings.TrimSpace(f.text) == "" {
+			add(Problem{Code: Required, Message: f.name + " is empty. Write a text for it."})
+			continue
+		}
+		if l := f.length; l != nil && l.Length > l.Limit {
+			withName := ""
+			if strings.Contains(f.text, known) {
+				withName = " with the longest first name in the audience"
+			}
+			add(Problem{Code: TooLong, Limit: l.Limit, Actual: l.Length,
+				Message: fmt.Sprintf("%s is %d characters%s. The limit is %d.", f.name, l.Length, withName, l.Limit)})
+		}
+		var unknown []string
+		for _, v := range variable.FindAllString(f.text, -1) {
+			if v != known && !slices.Contains(unknown, v) {
+				unknown = append(unknown, v)
+				add(Problem{Code: UnknownVariable, Message: v + " is not a variable you can use. Only " + known + " is available."})
+			}
+		}
+		// Without its variables, the text holds only the braces that belong to none.
+		if strings.ContainsAny(variable.ReplaceAllString(f.text, ""), "{}") {
+			add(Problem{Code: MalformedVariable,
+				Message: f.name + " has a brace that is not part of " + known + ". Write the variable exactly like that, and use no other brace."})
+		}
+	}
+	return problems
 }
 
-// notImplemented is what the stub of Validate reports. Nil would mean valid copy, and a test
-// of valid copy has to fail against the stub as well.
-const notImplemented Code = "not_implemented"
+// known is the whitelist: the one variable Render replaces.
+const known = "{{first_name}}"
+
+// variable finds the variables of a text, known or not, from left to right.
+var variable = regexp.MustCompile(`\{\{[^{}]*\}\}`)
 
 // Measure returns the length of SMS and of EmailSubject for the recipient with the longest
 // first name, each with its limit: SMSLimit and SubjectLimit.
@@ -121,7 +170,10 @@ const notImplemented Code = "not_implemented"
 // such as a flag, counts as that many. Nothing is trimmed, and an unknown variable or a
 // malformed brace counts as it is written.
 func Measure(c Content, longestFirstName string) Lengths {
-	return Lengths{}
+	return Lengths{
+		SMS:          Length{Length: utf8.RuneCountInString(Render(c.SMS, longestFirstName)), Limit: SMSLimit},
+		EmailSubject: Length{Length: utf8.RuneCountInString(Render(c.EmailSubject, longestFirstName)), Limit: SubjectLimit},
+	}
 }
 
 // Render returns the text as one recipient receives it: every {{first_name}} is replaced
@@ -135,5 +187,5 @@ func Measure(c Content, longestFirstName string) Lengths {
 // that holds {{first_name}} stays in the result as written. The result is plain text. What
 // builds HTML from it does the escaping.
 func Render(text, firstName string) string {
-	return ""
+	return strings.ReplaceAll(text, known, firstName) // one pass: what it puts in is not read again
 }

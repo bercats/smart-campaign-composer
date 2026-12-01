@@ -32,6 +32,7 @@ export interface Campaign {
   content: Content | null
   content_version: number
   created_at: string
+  approved_at: string | null
 }
 
 export type Summary = Pick<Campaign, 'id' | 'brief' | 'status' | 'created_at'>

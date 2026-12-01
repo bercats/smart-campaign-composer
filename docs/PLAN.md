@@ -27,7 +27,7 @@ Due on the night of Fri 4 Dec 2026 (case shared 27 Nov, 7 days). That is the off
 | 6 | LLM layer and validation loop | yes | L | done |
 | 7 | Content: validator, generation, editing | yes | L | done |
 | 8 | Evals and model defaults | no | M | done |
-| 9 | Approval and materialization | yes | M | todo |
+| 9 | Approval and materialization | yes | M | done |
 | 10 | Mock provider | no | M | todo |
 | 11 | Worker | yes | L | todo |
 | 12 | Dashboard stream, metrics, health | no | S | todo |
@@ -433,6 +433,17 @@ Needs an API key. Never part of `make test`. Use the eval guide in the `claude-a
 
 **Done when.** The spec tests are green, and a double click on the bare page is harmless.
 
+**Outcome.** Built as listed. The evidence is in `DECISIONS.md` entries 11, 15 and 22 and rows 14 and 29. Decided while building, each written into `docs/API.md`:
+
+- An approved campaign answers 409 `stale_version` to an approval that carries another version than the one it was approved with.
+- A draft, an `audience_ready` and a cancelled campaign answer `wrong_status` whatever version the request carries: the status decides before the version.
+- `audience_empty` rolls the whole approval back. No row is kept, not even a skipped one.
+- `campaign.Approve` is idempotent itself, so the handler decides nothing about a repeat. `ErrAudienceEmpty` is an `ErrConflict`.
+- Cancel on a cancelled campaign is a 200, from one UPDATE whose condition includes `cancelled`.
+- After approval the sample is the five recipients with the lowest ids. A person's consent flags come from their message rows, and name and city from `users` as they are now.
+- `campaigns.approved_at` has a CHECK: it is set exactly when the status is `sending` or `completed`. The migration is edited in place, so a database from before this item needs `make reset`.
+- The bare page sends the version it shows. It has no cancel button; the screen for that is item 16.
+
 ### 10. Mock provider
 
 **Goal.** A provider realistic enough to break a naive sender, and exact enough to be the test oracle.
@@ -500,6 +511,13 @@ Needs an API key. Never part of `make test`. Use the eval guide in the `claude-a
   - The provider ledger shows at most one delivery per (campaign, user, channel).
   - The ledger shows no delivery to a non-consenting user.
   - The ledger shows at most 100 per second per channel.
+
+**From item 9.**
+
+- The locked `TestApprovalAfterCompletionIsANoOp` completes a campaign with `UPDATE campaigns SET status = 'completed'` and nothing else. So `completed_at` cannot get a CHECK that needs it set whenever the status is `completed`, as `approved_at` has: that statement would then fail and the locked test with it. A CHECK in one direction is fine: `completed_at IS NULL OR status = 'completed'`.
+- The audience of an approved campaign is read from the message rows. A row that turns `skipped` at send therefore moves that person from `reachable` to `no_consent` on that channel.
+- The same test compares every column of every message row before and after a repeated approval, so nothing in the approval path may touch a row that exists.
+- Approval inserts `pending` rows with `next_attempt_at = now()` and `skipped` rows that the claim never sees.
 
 **Done when.** The spec tests are green, and a 5,000-user campaign under the default failure rates completes with zero duplicates at the provider.
 
@@ -612,6 +630,8 @@ Port notes:
 - Dashboard: per-channel progress, retrying, failed with reasons, skipped, send rate, completed. "Finishing up" follows item 13's cut 6.
 - Remaining states on every screen: loading, empty, not found, server error, refresh at every step.
 - Vitest tests for the stream reducer and the helpers.
+
+**From item 9.** Approve sends the `content_version` of the campaign the dialog shows. A repeat answers 200, so a double click needs no special case. Approve can answer 409 `audience_empty` when everyone withdrew consent after the copy was saved. `POST /campaigns/{id}/cancel` exists and has no button yet; a repeat answers 200.
 
 **Done when.** Every failure path in the flow diagram has a visible, recoverable state, and `make test` includes the Vitest run.
 

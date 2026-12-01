@@ -163,7 +163,7 @@ Who the rule matches, and who each channel can reach after consent.
 - For each channel, `reachable + no_consent = matched`.
 - `sample` holds up to five matched people, lowest id first, so it is stable between requests. It carries no email address or phone number. The previews show `sample[0].first_name` in place of `{{first_name}}`. With an empty sample the variable is shown as written, in the page and in the email preview.
 - **Until approval the audience is recounted from the rule on every response that carries the campaign.** Nothing is stored, so the numbers cannot drift as "the last 30 days" moves. A cancelled campaign keeps being recounted the same way.
-- **After approval the audience is read from the campaign's message rows.** `no_consent` is the skipped rows, and `sample` is drawn from the recipients.
+- **After approval the audience is read from the campaign's message rows.** `matched` is the people who have messages, `no_consent` is the skipped rows, and `sample` is the five recipients with the lowest ids. A sample person's `sms_consent` and `email_consent` then say that their message on that channel is not skipped. So the audience of an approved campaign no longer moves when a user moves, buys or withdraws consent; only the sample's name and city are the user's current ones.
 - "Nobody to send to" means `sms.reachable + email.reachable = 0`. It covers both no match and matches without consent.
 
 ### Delivery
@@ -417,16 +417,19 @@ Moves the campaign to `sending` and inserts one message per person and channel, 
 Request: `{ "content_version": 3 }`
 
 - **200** with the campaign, `status: "sending"`, with `approved_at`, `delivery`, and `audience` now read from the messages.
-- **A repeat is a 200 too.** If the campaign is already `sending` or `completed` and was approved with this `content_version`, the answer is 200 with the campaign as it is at that moment. `status` and `delivery` move as sending progresses, so two answers are the same campaign, not the same bytes.
-- **409** `stale_version`: the content is not the version the marketer saw.
-- **409** `wrong_status`: `draft`, `audience_ready` or `cancelled`.
-- **409** `audience_empty`: no message would be queued. Nothing changes.
-- **422** `validation_failed`: `content_version` is `required`.
+- **A repeat is a 200 too.** If the campaign is already `sending` or `completed` and was approved with this `content_version`, the answer is 200 with the campaign as it is at that moment. `status` and `delivery` move as sending progresses, so two answers are the same campaign, not the same bytes. A repeat adds no message and touches none, and `approved_at` stays. Of any number of approvals sent at once, one makes the transition and all answer 200.
+- **409** `stale_version`: the content is not the version the marketer saw. A `sending` or `completed` campaign answers the same to an approval that carries another version than the one it was approved with.
+- **409** `wrong_status`: `draft`, `audience_ready` or `cancelled`, whatever version the request carries.
+- **409** `audience_empty`: no message would be sent, because nobody the rule matches at that moment has consented to a channel. Nothing changes: the campaign stays `content_ready` and gets no message, not even a skipped one.
+- **422** `validation_failed`: `content_version` is `required`. A draft's version is 0, and 0 is a version.
 
 ### POST /campaigns/{id}/cancel
 
-- **200** with the campaign, `status: "cancelled"`. A repeat on a cancelled campaign is a 200 too.
+No request body.
+
+- **200** with the campaign, `status: "cancelled"`, from `draft`, `audience_ready` or `content_ready`. Rule and content stay as they are. A repeat on a cancelled campaign is a 200 too.
 - **409** `wrong_status` from `sending` on.
+- Against an approval sent at the same moment exactly one of the two wins, and the other answers 409 `wrong_status`.
 
 ### GET /campaigns/{id}/events
 
@@ -449,16 +452,12 @@ The skeleton (item 1) predates this contract. Each difference is applied by the 
 
 | Area | Skeleton today | Contract | Applied by |
 |---|---|---|---|
-| Campaign | `id`, `brief`, `status`, `generating`, `rule`, `audience`, `content`, `content_version`, `lengths`, `created_at` | `approved_at`; `audience` read from messages after approval | 9 |
-| | | `completed_at` | 11 |
+| Campaign | `id`, `brief`, `status`, `generating`, `rule`, `audience`, `content`, `content_version`, `lengths`, `created_at`, `approved_at` | `completed_at` | 11 |
 | | | `delivery` | 12 |
 | List | Summaries, newest 50, without `delivery` | The delivery totals | 12 |
 | Email preview | A placeholder layout | The layout of the design handoff | 15 |
 | Sending | The worker renders each message for its recipient and sends the email as that HTML. It does not assert the length again | A message that is too long for its recipient fails as `too_long` | 11 |
-| Approve | No body. Queues every user on both channels, whatever the rule and the consent | `content_version`; `audience_empty`; the rule's audience, with `skipped` rows by consent | 9 |
-| Cancel | Missing | As above | 9 |
 | Events | `{status, counts}`; never closes | `{status, completed_at, delivery}`; closes after sending | 12 |
 | Health | `{status, llm, scenarios}`, always 200 | 503 without the database | 12 |
-| Schema | | `approved_at` | 9 |
-| | | `completed_at`; `last_error` holds a failure reason code for failed rows | 11 |
+| Schema | | `completed_at`; `last_error` holds a failure reason code for failed rows | 11 |
 | `web/src/api.ts` | Types follow the Go structs | Types written from this file | 14 |

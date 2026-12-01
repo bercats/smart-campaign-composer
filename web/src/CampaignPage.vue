@@ -124,7 +124,7 @@ addEventListener('pageshow', async () => {
 
     <button v-if="status === 'draft'" :disabled="busy" @click="run(() => deriveAudience(id))">Derive audience</button>
     <button v-else-if="status === 'audience_ready'" :disabled="busy" @click="run(generate)">Generate content</button>
-    <button v-else-if="status === 'content_ready'" :disabled="busy" @click="run(() => approve(id))">
+    <button v-else-if="status === 'content_ready'" :disabled="busy" @click="run(() => approve(id, campaign!.content_version))">
       Approve and send
     </button>
 

@@ -199,17 +199,29 @@ func problemsOf(reasons []error) []problem {
 	return problems
 }
 
+// approve answers 200 for the approval and for every repeat of it: campaign.Approve is
+// idempotent, so a double click and a client's retry get the campaign, not an error.
 func (s *server) approve(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		ContentVersion *int `json:"content_version"`
+		ContentVersion *int `json:"content_version"` // a pointer: 0 is a draft's version, not a missing one
 	}
 	if !readJSON(w, r, &in) || !versionGiven(w, in.ContentVersion) {
 		return
 	}
-	id := pathID(r)
-	s.answer(w, r, id, campaign.Approve(r.Context(), s.db, id, *in.ContentVersion), nil)
+	id, version := pathID(r), *in.ContentVersion
+	err := campaign.Approve(r.Context(), s.db, id, version)
+	s.answer(w, r, id, err, func(c campaign.Campaign) string {
+		switch {
+		case errors.Is(err, campaign.ErrAudienceEmpty):
+			return "audience_empty"
+		case (c.Status == "content_ready" || c.ApprovedAt != nil) && c.ContentVersion != version:
+			return "stale_version"
+		}
+		return "" // wrong_status: a draft, audience_ready or cancelled, whatever the version
+	})
 }
 
+// cancel answers 200 for a repeat too (campaign.Cancel), and 409 wrong_status from sending on.
 func (s *server) cancel(w http.ResponseWriter, r *http.Request) {
 	id := pathID(r)
 	s.answer(w, r, id, campaign.Cancel(r.Context(), s.db, id), nil)
@@ -371,7 +383,7 @@ var conflicts = map[string]string{
 	"wrong_status":   "The campaign changed, and this action is no longer possible.",
 	"generating":     "The messages are being written right now. Try again when that has finished.",
 	"stale_version":  "The messages changed since this page loaded.",
-	"audience_empty": "Nobody can receive this campaign, so there is nobody to write messages for.",
+	"audience_empty": "Nobody in this audience can be reached by SMS or email.",
 }
 
 // conflict answers 409 with the campaign as it is now, so the page can adopt it.

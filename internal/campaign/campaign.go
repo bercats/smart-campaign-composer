@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -23,8 +24,6 @@ var (
 	// ErrAudienceEmpty means an approval would have queued no message to send. It is an
 	// ErrConflict: errors.Is(ErrAudienceEmpty, ErrConflict) holds.
 	ErrAudienceEmpty = fmt.Errorf("%w: nobody can receive it", ErrConflict)
-	// ErrNotImplemented is what a stub returns until its work item is built.
-	ErrNotImplemented = errors.New("not implemented")
 )
 
 type Campaign struct {
@@ -38,7 +37,7 @@ type Campaign struct {
 	// the rule. From approval on Get reads it from the campaign's messages, so it no longer
 	// moves with the users: Matched is the people who have messages, a channel's NoConsent its
 	// skipped messages and Reachable the others, and Sample the five recipients with the lowest
-	// ids, each with the consent their messages were queued with.
+	// ids, each with consent for a channel unless their message on it is skipped.
 	Audience *Audience        `json:"audience"`
 	Content  *content.Content `json:"content"` // null until content is saved
 	// ContentVersion goes up by one on every save and every time the audience is derived,
@@ -81,8 +80,8 @@ func Create(ctx context.Context, db *pgxpool.Pool, brief string) (Campaign, erro
 	return Get(ctx, db, id)
 }
 
-// Get returns the campaign with its rule described and its audience counted as the database
-// is now.
+// Get returns the campaign with its rule described and its audience: counted from the rule as
+// the database is now, or, once the campaign is approved, read from its messages.
 func Get(ctx context.Context, db *pgxpool.Pool, id int64) (Campaign, error) {
 	var c Campaign
 	var rule *segment.Rule
@@ -99,10 +98,14 @@ func Get(ctx context.Context, db *pgxpool.Pool, id int64) (Campaign, error) {
 	// A rule without conditions says that no condition can express what the brief asks for.
 	// It matches nobody, and segment.Compile refuses it, so it can never come to mean everyone.
 	audience := Audience{Sample: []Person{}}
-	if len(rule.Conditions) > 0 {
-		if audience, err = CountAudience(ctx, db, *rule); err != nil {
-			return Campaign{}, err
-		}
+	switch {
+	case c.ApprovedAt != nil:
+		audience, err = recipients(ctx, db, id)
+	case len(rule.Conditions) > 0:
+		audience, err = CountAudience(ctx, db, *rule)
+	}
+	if err != nil {
+		return Campaign{}, err
 	}
 	c.Audience = &audience
 	c.Rule = &Rule{Conditions: []Condition{}, Unmapped: append([]string{}, rule.Unmapped...)} // [] in JSON, never null
@@ -235,7 +238,53 @@ func SaveContent(ctx context.Context, db *pgxpool.Pool, id int64, version int, c
 // A running generation is not waited for. It finds the status changed and saves nothing
 // (SaveGenerated).
 func Approve(ctx context.Context, db *pgxpool.Pool, id int64, version int) error {
-	return ErrNotImplemented
+	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		var rule segment.Rule
+		err := tx.QueryRow(ctx, `
+			UPDATE campaigns SET status = 'sending', approved_at = now(), updated_at = now()
+			WHERE id = $1 AND status = 'content_ready' AND content_version = $2
+			RETURNING rule`, id, version).Scan(&rule)
+		if errors.Is(err, pgx.ErrNoRows) {
+			// Not this call's transition. If this version was approved before, that is the same
+			// answer. An approved campaign keeps its status range and its version for good, so
+			// reading them after the UPDATE lost is no race.
+			var approved bool
+			err = tx.QueryRow(ctx, `
+				SELECT EXISTS (SELECT FROM campaigns
+				               WHERE id = $1 AND status IN ('sending', 'completed') AND content_version = $2)`,
+				id, version).Scan(&approved)
+			if err == nil && !approved {
+				err = ErrConflict
+			}
+			return err
+		}
+		if err != nil {
+			return err
+		}
+		if len(rule.Conditions) == 0 {
+			return ErrAudienceEmpty // matches nobody (see Get); segment.Compile would refuse it
+		}
+		matching, args, err := segment.Compile(rule)
+		if err != nil {
+			return err
+		}
+		// The compiled rule uses $1 to $n, so the campaign id is the argument after them. Consent
+		// decides the status of each row here, in the statement that inserts it.
+		var pending int
+		err = tx.QueryRow(ctx, `
+			WITH queued AS (
+				INSERT INTO messages (campaign_id, user_id, channel, status)
+				SELECT $`+strconv.Itoa(len(args)+1)+`::bigint, u.id, c.channel, CASE WHEN c.consent THEN 'pending' ELSE 'skipped' END
+				FROM users u, LATERAL (VALUES ('sms', u.sms_consent), ('email', u.email_consent)) AS c (channel, consent)
+				WHERE u.id IN (`+matching+`)
+				ON CONFLICT DO NOTHING
+				RETURNING status)
+			SELECT count(*) FILTER (WHERE status = 'pending') FROM queued`, append(args, id)...).Scan(&pending)
+		if err == nil && pending == 0 {
+			err = ErrAudienceEmpty // the error rolls back the status and the skipped rows
+		}
+		return err
+	})
 }
 
 // Cancel moves a draft, audience_ready or content_ready campaign to cancelled, with one
@@ -245,7 +294,10 @@ func Approve(ctx context.Context, db *pgxpool.Pool, id int64, version int) error
 // and an Approve that run at the same time exactly one wins, and the other returns
 // ErrConflict.
 func Cancel(ctx context.Context, db *pgxpool.Pool, id int64) error {
-	return ErrNotImplemented
+	// cancelled is in the list, so a repeat matches and changes nothing.
+	return transition(ctx, db, `
+		UPDATE campaigns SET status = 'cancelled', updated_at = now()
+		WHERE id = $1 AND status IN ('draft', 'audience_ready', 'content_ready', 'cancelled')`, id)
 }
 
 // Counts returns the campaign's message totals as counts[channel][status].

@@ -70,8 +70,40 @@ func CountAudience(ctx context.Context, db *pgxpool.Pool, rule segment.Rule) (Au
 	return a, err
 }
 
-// readOnly is where a compiled rule runs. Read only, so a rule can change nothing even if the
-// compiler were wrong. Repeatable read, so everything fn reads is one snapshot.
+// recipients is the audience of an approved campaign, read from its messages: who was matched
+// when it was approved, whatever the users and their events are now. Only the name and the
+// city of a sample person are read from users.
+func recipients(ctx context.Context, db *pgxpool.Pool, id int64) (Audience, error) {
+	var a Audience
+	err := readOnly(ctx, db, func(tx pgx.Tx) error {
+		var sms, email int64
+		err := tx.QueryRow(ctx, `
+			SELECT count(DISTINCT user_id),
+			       count(*) FILTER (WHERE channel = 'sms' AND status <> 'skipped'),
+			       count(*) FILTER (WHERE channel = 'email' AND status <> 'skipped')
+			FROM messages WHERE campaign_id = $1`, id).Scan(&a.Matched, &sms, &email)
+		if err != nil {
+			return err
+		}
+		a.SMS = Reach{Reachable: sms, NoConsent: a.Matched - sms}
+		a.Email = Reach{Reachable: email, NoConsent: a.Matched - email}
+
+		rows, _ := tx.Query(ctx, `
+			SELECT u.first_name, u.city,
+			       bool_or(m.channel = 'sms' AND m.status <> 'skipped'),
+			       bool_or(m.channel = 'email' AND m.status <> 'skipped')
+			FROM messages m JOIN users u ON u.id = m.user_id
+			WHERE m.campaign_id = $1
+			GROUP BY u.id ORDER BY u.id LIMIT 5`, id)
+		a.Sample, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Person])
+		return err
+	})
+	return a, err
+}
+
+// readOnly is where an audience is read, and the only place a compiled rule runs on its own.
+// Read only, so a rule can change nothing even if the compiler were wrong. Repeatable read, so
+// everything fn reads is one snapshot.
 func readOnly(ctx context.Context, db *pgxpool.Pool, fn func(tx pgx.Tx) error) error {
 	return pgx.BeginTxFunc(ctx, db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SET LOCAL statement_timeout = 5000`); err != nil { // milliseconds

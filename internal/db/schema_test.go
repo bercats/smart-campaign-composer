@@ -37,6 +37,8 @@ func TestSchemaRejectsInvalidRows(t *testing.T) {
 		"content_ready without content": `INSERT INTO campaigns (brief, status, rule) VALUES ('b', 'content_ready', '{}')`,
 		"content without its lengths":   `INSERT INTO campaigns (brief, status, rule, content) VALUES ('b', 'audience_ready', '{}', '{}')`,
 		"lengths without content":       `INSERT INTO campaigns (brief, status, rule, lengths) VALUES ('b', 'audience_ready', '{}', '{}')`,
+		"sending without approved_at":   `INSERT INTO campaigns (brief, status, rule, content, lengths) VALUES ('b', 'sending', '{}', '{}', '{}')`,
+		"approved_at on a draft":        `UPDATE campaigns SET approved_at = now() WHERE id = 1`,
 		"sent without sent_at":          `UPDATE messages SET status = 'sent' WHERE id = 1`,
 		"sent_at on an unsent message":  `UPDATE messages SET sent_at = now() WHERE id = 1`,
 	} {

@@ -532,7 +532,7 @@ func TestApprovalWinsOverARunningGeneration(t *testing.T) {
 	saveCopy(t, api.URL, &c)
 
 	done := start(t, context.Background(), model, url)
-	request(t, "POST", url+"/approve", ``, http.StatusOK, nil)
+	approve(t, api.URL, &c)
 	close(model.release)
 	events := <-done
 	if len(events) == 0 {
@@ -609,7 +609,7 @@ func TestSavingEditedCopy(t *testing.T) {
 	var draft campaign.Campaign
 	request(t, "POST", api.URL+"/campaigns", `{"brief": "second"}`, http.StatusCreated, &draft)
 	draftURL := fmt.Sprintf("%s/campaigns/%d", api.URL, draft.ID)
-	request(t, "POST", url+"/approve", ``, http.StatusOK, nil)
+	approve(t, api.URL, &c)
 	for _, u := range []string{draftURL, url} {
 		for _, call := range []struct{ method, path, body string }{
 			{"PUT", "/content", put(3, "s", "s", "b")}, {"POST", "/content/check", put(3, "s", "s", "b")}, {"POST", "/content", `{"content_version": 3}`},

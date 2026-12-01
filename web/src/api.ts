@@ -26,7 +26,7 @@ export interface Audience {
 export interface Campaign {
   id: number
   brief: string
-  status: 'draft' | 'audience_ready' | 'content_ready' | 'sending' | 'completed'
+  status: 'draft' | 'audience_ready' | 'content_ready' | 'sending' | 'completed' | 'cancelled'
   rule: Rule | null
   audience: Audience | null // null when rule is
   content: Content | null
@@ -74,7 +74,9 @@ export const listCampaigns = () => call<Summary[]>('GET', '/campaigns')
 export const getCampaign = (id: string) => call<Campaign>('GET', `/campaigns/${id}`)
 export const createCampaign = (brief: string) => call<Campaign>('POST', '/campaigns', { brief })
 export const deriveAudience = (id: string | number) => call<Campaign>('POST', `/campaigns/${id}/audience`)
-export const approve = (id: string) => call<Campaign>('POST', `/campaigns/${id}/approve`)
+// content_version is the version the page shows: what is approved is what was previewed.
+export const approve = (id: string, content_version: number) =>
+  call<Campaign>('POST', `/campaigns/${id}/approve`, { content_version })
 export const eventsURL = (id: string) => `/api/campaigns/${id}/events`
 
 // Generation is a POST read as a stream, never an EventSource: a reconnect must not start a second generation.

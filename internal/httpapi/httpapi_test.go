@@ -118,6 +118,13 @@ func saveCopy(t *testing.T, apiURL string, c *campaign.Campaign) {
 	request(t, "PUT", fmt.Sprintf("%s/campaigns/%d/content", apiURL, c.ID), body, http.StatusOK, c)
 }
 
+// approve approves the campaign with the version c holds, and leaves it in c as it is afterwards.
+func approve(t *testing.T, apiURL string, c *campaign.Campaign) {
+	t.Helper()
+	body := fmt.Sprintf(`{"content_version": %d}`, c.ContentVersion)
+	request(t, "POST", fmt.Sprintf("%s/campaigns/%d/approve", apiURL, c.ID), body, http.StatusOK, c)
+}
+
 // Deriving the audience answers with the rule in words and the counts after consent. It can
 // be repeated until approval, it discards content written for the old audience, and an error
 // saves nothing.
@@ -180,17 +187,15 @@ func TestAudienceCanBeDerivedAgainUntilApproval(t *testing.T) {
 
 	// After approval the rule is frozen: 409 with the campaign as it is, and nothing written.
 	saveContent()
-	request(t, "POST", api.URL+"/campaigns/1/approve", ``, http.StatusOK, nil)
+	approve(t, api.URL, &c)
 	queued := messages()
-	if queued != 6*2 { // shortcut: every fixture user on two channels, until item 9 queues the audience
-		t.Fatalf("approve queued %d messages, want 12", queued)
+	if queued != 3*2 { // the three matched users on two channels
+		t.Fatalf("approve queued %d messages, want 6", queued)
 	}
-	for _, path := range []string{"/campaigns/1/audience", "/campaigns/1/approve"} {
-		env = envelope{}
-		request(t, "POST", api.URL+path, `{"brief": "third"}`, http.StatusConflict, &env)
-		if env.Error.Code != "wrong_status" || env.Campaign == nil || env.Campaign.Status != "sending" {
-			t.Fatalf("POST %s after approval: want wrong_status with the sending campaign, got %+v", path, env)
-		}
+	env = envelope{}
+	request(t, "POST", audience, `{"brief": "third"}`, http.StatusConflict, &env)
+	if env.Error.Code != "wrong_status" || env.Campaign == nil || env.Campaign.Status != "sending" {
+		t.Fatalf("deriving after approval: want wrong_status with the sending campaign, got %+v", env)
 	}
 	request(t, "GET", api.URL+"/campaigns/1", ``, http.StatusOK, &c)
 	if n := messages(); n != queued || c.Brief != "second" {
@@ -278,7 +283,7 @@ func TestAudienceIsTheModelsValidatedRule(t *testing.T) {
 
 	// Once the rule is frozen the model is not asked at all.
 	saveCopy(t, api.URL, &c)
-	request(t, "POST", api.URL+"/campaigns/1/approve", ``, http.StatusOK, nil)
+	approve(t, api.URL, &c)
 	request(t, "POST", api.URL+"/campaigns/1/audience", ``, http.StatusConflict, nil)
 	if len(model.RuleRequests) != 3 {
 		t.Errorf("a sending campaign cost a model call: %d requests", len(model.RuleRequests))

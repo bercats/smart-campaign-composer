@@ -26,7 +26,7 @@ Due on the night of Fri 4 Dec 2026 (case shared 27 Nov, 7 days). That is the off
 | 5 | Segment rule and audience | yes | M | done |
 | 6 | LLM layer and validation loop | yes | L | done |
 | 7 | Content: validator, generation, editing | yes | L | done |
-| 8 | Evals and model defaults | no | M | in progress |
+| 8 | Evals and model defaults | no | M | done |
 | 9 | Approval and materialization | yes | M | todo |
 | 10 | Mock provider | no | M | todo |
 | 11 | Worker | yes | L | todo |
@@ -392,11 +392,12 @@ Needs an API key. Never part of `make test`. Use the eval guide in the `claude-a
 
 **Done when.** The table exists, the defaults are set from it, and any prompt change it caused is noted with before and after numbers.
 
-**Outcome so far (2026-12-01).** The eval ran: 18 cases, two models, three repeats, $1.64 in all. The numbers are in `docs/evals.md`.
+**Outcome (2026-12-01).** The eval ran: 18 cases, two models, three repeats, then the rule call again with ten. $3.44 in all. The numbers are in `docs/evals.md`.
 
-- **The copy call is decided:** Sonnet 5.5 at low effort. Haiku 5.5 lost the marketer's edit on a regeneration in 2 of 3 repeats.
-- **The rule call is open.** Both models fail one case in every repeat, a brief for a district, because the prompt tells them not to approximate. One sentence that fixes it is measured in `docs/evals.md` and waits for the human, since it changes what a district means. With it, Haiku 5.5 would be the default.
-- **What differs from the list above:** Opus 5.5 is not run. There are 18 cases, with two regenerations with a note and one brief that addresses everyone among them. The harness has a spending limit, `-max-usd`.
+- **The copy call:** Sonnet 5.5 at low effort. Haiku 5.5 lost the marketer's edit on a regeneration in 2 of 3 repeats.
+- **The rule call:** Haiku 5.5 at its own effort. With the changed prompt both models passed 160 of 160 at ten repeats, and Haiku 5.5 costs a seventeenth.
+- **One prompt change:** a district is quoted and the rule has its city. Before, both models failed that case in every repeat, 0 of 3, and after it 3 of 3 and 10 of 10. The "not applied" warning now says the audience is wider than the part describes.
+- **What differs from the list above:** Opus 5.5 is not run. There are 18 cases, with two regenerations with a note and one brief that addresses everyone among them. The rule call's default was set on ten repeats, not three. The harness has a spending limit, `-max-usd`.
 
 ### 9. Approval and materialization (TDD)
 
@@ -560,6 +561,7 @@ Port notes:
 - Dialogs are a native `<dialog>`. The frames draw them as a div over an absolute scrim.
 - The email window hugs its content, and the page cannot measure a bare `sandbox` iframe. Item 15 picks a fixed height or `sandbox="allow-same-origin"`.
 - Buttons have no hover style in the handoff. Item 14 adds one.
+- A3 and P3 end the "not applied" warning with "so the audience ignores it". The sentence is now "so the audience is wider than it describes" (`docs/DESIGN_BRIEF.md`, 2026-12-01): since the eval of item 8 a district is quoted and the audience is its city, which the old words did not cover.
 - M9, M10 and M14 have a zero-width space inside `{{first_name}}`. Do not copy sample text from those frames into fixtures or tests.
 - Four motions are specified in `design/README.md` and not prototyped: the count-up, the paced reveal, the retry and the digit roll. The reveal holds back a half-arrived `{{first_name}}`, drops its buffer on `invalid` and flushes on `validated`.
 - States with no frame, built from existing parts: Claude declining at the audience step (A6's card with the API's `message`), a failed re-derive over an existing audience (A9 with A6's or A7's alert), a cancelled draft (the strip and the banner), and Stop during a first generation (back to A2).

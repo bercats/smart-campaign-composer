@@ -141,7 +141,7 @@ Other statuses show no number. A cancelled row is muted.
 1. **Headline number.** "472 people match" (`audience.matched`).
 2. **Who they are.** The conditions as a short list under "People who …", one line each, from `rule.conditions[].text`: "Live in İstanbul", "Added to cart in the last 30 days", "Did not purchase in the last 30 days".
 3. **Two channel cards,** SMS and Email. Each shows "380 will receive" (`audience.sms.reachable`) and "92 haven't opted in" (`audience.sms.no_consent`).
-4. **"Not applied" warning,** only when `rule.unmapped` is not empty: "Not applied: "premium kullanıcılar". This part of your brief couldn't be turned into a rule, so the audience ignores it." It warns and does not block. It sits right above the main button.
+4. **"Not applied" warning,** only when `rule.unmapped` is not empty: "Not applied: "premium kullanıcılar". This part of your brief couldn't be turned into a rule, so the audience is wider than it describes." It warns and does not block. The sentence holds for a part the audience leaves out and for a district, where the audience is the city it is in (changed on 2026-12-01; the frames A3 and P3 still carry "so the audience ignores it"). It sits right above the main button.
 5. **"A few of them."** Up to five rows from `audience.sample`: first name, city, and a tick or cross for SMS and for Email. No email address and no phone number.
 6. **Primary button:** "Write the messages".
 

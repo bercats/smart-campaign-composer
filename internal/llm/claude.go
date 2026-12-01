@@ -16,11 +16,12 @@ import (
 	"github.com/bercats/smart-campaign-composer/internal/segment"
 )
 
-// The defaults of the two calls. The eval of docs/evals.md chose the copy's: Sonnet 5.5 at low
-// effort passed every case, and Haiku 5.5 lost a marketer's edit on a regeneration. The
-// rule's model is provisional until the same eval has an answer for it.
+// The defaults of the two calls, chosen by the eval of docs/evals.md. The rule: Haiku 5.5 at
+// its own effort passed every case in ten repeats, as Sonnet 5.5 did at seventeen times the
+// price, and at low effort it took a garbage brief for an audience. The copy: Sonnet 5.5 at
+// low effort passed every case, and Haiku 5.5 lost a marketer's edit on a regeneration.
 const (
-	defaultRuleModel     = "claude-sonnet-5-5"
+	defaultRuleModel     = "claude-haiku-5-5"
 	defaultContentModel  = "claude-sonnet-5-5"
 	defaultContentEffort = "low"
 )
@@ -101,6 +102,7 @@ How to write the rule:
 - A period such as "the last month" becomes days: a week is 7, a month is 30, a year is 365.
 - Several alternatives for one field are one condition with ` + "`in`" + `. There is no "or" between different fields.
 - When the brief describes the recipients in a way no field can express, do not approximate it with another field. Quote that part in unmapped, in the brief's own words, so the marketer sees that it was not applied. Leave unmapped empty when the conditions cover the brief.
+- One case is different: a part that no value can express exactly but that lies wholly inside one value the schema lists, such as a district of a listed city. Write the condition for that value, because leaving it out would send the campaign far beyond what the brief asked for, and quote the part in unmapped all the same, because the condition is still wider than the brief.
 - When no field can express anything the brief says about the recipients, the rule has no conditions: leave conditions empty and quote those parts in unmapped. Never add a condition the brief does not ask for just to have one. A brief that addresses everyone, or names nobody in particular, has no such part: quote nothing for it.
 
 If an earlier reply was not accepted, it follows the brief with the reasons. Fix every reason and keep what was right.`

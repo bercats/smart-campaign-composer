@@ -95,7 +95,10 @@ addEventListener('pageshow', async () => {
         <ul>
           <li v-for="(condition, i) in campaign.rule.conditions" :key="i">{{ condition.text }}</li>
         </ul>
-        <p v-if="campaign.rule.unmapped.length">Not used for the audience: {{ campaign.rule.unmapped.join('; ') }}</p>
+        <p v-if="campaign.rule.unmapped.length">
+          Not applied: {{ campaign.rule.unmapped.map((part) => `"${part}"`).join(', ') }}. This part of your brief couldn't be turned
+          into a rule, so the audience is wider than it describes.
+        </p>
       </template>
       <p>
         Audience: {{ campaign.audience.matched }} matched. SMS reaches {{ campaign.audience.sms.reachable }} ({{

@@ -1,6 +1,6 @@
 # Evals
 
-**Status: run on 2026-12-01, after the cases and the measures were approved the same day. The copy call has its default: Sonnet 5.5 at low effort. The rule call waits for a decision on its prompt: see [Open](#open-the-rule-prompt-and-a-district).**
+**Status: run on 2026-12-01, after the cases and the measures were approved the same day. The rule call defaults to Haiku 5.5 at its own effort, the copy call to Sonnet 5.5 at low effort. The eval changed the rule prompt once: a district now narrows the audience to its city.**
 
 The eval answers two questions:
 
@@ -83,6 +83,10 @@ Fixed before the run.
 4. **Effort:** `low` becomes the default for a call when the chosen model stays eligible at `low`. Otherwise the model's own default stays.
 5. If no model is eligible for a call, the prompt is the problem. It is changed, and the before and after numbers of the failing cases are recorded here.
 
+One rule was added during the run, by the marketer, after the three repeats and before the rule call's default was set:
+
+6. **Rule call, with the changed prompt:** ten repeats of every case on both models at their own effort. Haiku 5.5 becomes the default only if no case fails more than once in its ten. Otherwise Sonnet 5.5 does.
+
 ## How it is run
 
 `make eval` runs the harness in a container, like `make test`, with the key from the environment or from `.env`. The harness is `cmd/eval`: it loads the cases, runs each trial through `llm.Rule` and `llm.Content`, and reads tokens and the served model from the API's responses through an SDK middleware, so the adapter itself is not changed. It writes three files to `docs/evals/`: one line per trial (`.jsonl`), the copy side by side (`-copy.md`) and the tables of this file (`-tables.md`).
@@ -108,11 +112,14 @@ Run on 2026-12-01 against `claude-haiku-5-5` and `claude-sonnet-5-5`. The API na
 |---|---|---|---|
 | Main: both calls, both models, effort unset | 186 | $0.81 | `default.jsonl`, `default-copy.md`, `default-tables.md` |
 | Effort: the copy call on Sonnet 5.5 at `low` | 45 | $0.21 | `sonnet-low.jsonl`, `sonnet-low-copy.md`, `sonnet-low-tables.md` |
-| Pilot, and the rule passes of [Open](#open-the-rule-prompt-and-a-district) | 163 | $0.62 | not committed |
+| The rule call with the new sentence, three repeats, with one more brief | 102 | $0.56 | `district-sentence.jsonl`, `district-sentence-tables.md` |
+| The same on Haiku 5.5 at `low` | 51 | $0.02 | `district-sentence-haiku-low.jsonl`, `district-sentence-haiku-low-tables.md` |
+| The rule call with the new prompt, ten repeats | 320 | $1.80 | `rule-10.jsonl`, `rule-10-tables.md` |
+| Pilot: three cases, one repeat | 10 | $0.04 | not kept |
 
-All of it cost $1.64.
+All of it cost $3.44.
 
-### The rule call
+### The rule call, with the prompt as it was
 
 | Model | Effort | `correct` | `first_attempt` | Total, median | Total, p95 | Input tokens | Output tokens | Cost of a call |
 |---|---|---|---|---|---|---|---|---|
@@ -123,7 +130,7 @@ Tokens and cost are medians. The input is large for a short brief because the sc
 
 - **15 of the 16 cases passed in all three repeats on both models:** negation, the three relative periods, several cities, city names typed in ASCII, the same event twice with two windows.
 - **One case failed in all three repeats on both models:** `en-district-not-city`. Every one of the six rules was `purchase did 30` with "people in Kadıköy" (once "in Kadıköy") in `unmapped`, and no city. That is what the prompt asks for: "do not approximate it with another field". The expected rule wants `city = İstanbul`.
-- **So no model is eligible for the rule call** with the prompt as it is, and by the decision rule the prompt is the problem. Its change is not made yet: see [Open](#open-the-rule-prompt-and-a-district).
+- **So no model was eligible for the rule call** with the prompt as it was, and by the decision rule the prompt was the problem. [The prompt change](#the-prompt-change-a-district) is below, and the default was chosen on [ten repeats](#the-rule-call-ten-repeats-with-the-new-prompt) with it.
 - **Haiku thinks before most rules, Sonnet before few.** 38 of Haiku's 48 replies had thinking tokens, 210 on average. 13 of Sonnet's 48 had, 94 on average. That is why Haiku's median is slower although the model is faster.
 
 ### The copy call
@@ -161,10 +168,10 @@ Tokens and cost are medians. The input is 859 tokens in all three rows.
 
 | Call | Model | Effort | State |
 |---|---|---|---|
-| Copy | `claude-sonnet-5-5` | `low` | Decided. It is the only eligible model, and it stays eligible at `low`. Set in `internal/llm/claude.go` and `.env.example`. |
-| Rule | `claude-sonnet-5-5` | the model's own | Provisional, as before the eval. No model is eligible until the prompt handles a district. |
+| Rule | `claude-haiku-5-5` | the model's own (medium) | No case failed in ten repeats on either model, and Haiku 5.5 costs a seventeenth. At `low` it fails the garbage brief. |
+| Copy | `claude-sonnet-5-5` | `low` | It is the only eligible model, and it stays eligible at `low`. |
 
-The default effort belongs to the default model. With another model set through env, no effort is sent unless env sets one too, so a model that takes no effort is not refused.
+Both are set in `internal/llm/claude.go` and named in `.env.example`. The default effort belongs to the default model. With another model set through env, no effort is sent unless env sets one too, so a model that takes no effort is not refused.
 
 **Cost of a campaign,** one rule call and one copy call, as the median over the 13 cases that have both:
 
@@ -175,23 +182,42 @@ The default effort belongs to the default model. With another model set through 
 | Haiku 5.5, default effort | Sonnet 5.5, `low` | $0.0044 | $4.44 |
 | Haiku 5.5, default effort | Haiku 5.5, default effort | $0.0009 | $0.89 |
 
-The second row is what runs today. The third is what the rule call's open decision would lead to.
+The third row is the defaults. The rule call's part of these figures is from the main pass, before the prompt change; the sentence adds about 100 input tokens to a rule call.
 
-### Open: the rule prompt and a district
+### The prompt change: a district
 
-The expected rule for a district is the city it is in, with the district quoted. The prompt does not ask for that, and both models follow the prompt. One sentence was measured as a candidate and then taken out again, because the prompt is the marketer's to approve. It goes after the bullet that ends "Leave unmapped empty when the conditions cover the brief.":
+The expected rule for a district is the city it is in, with the district quoted. The prompt did not ask for that, and both models followed the prompt. One sentence was measured, shown to the marketer with these numbers, and then added. It comes after the bullet that ends "Leave unmapped empty when the conditions cover the brief.":
 
 > One case is different: a part that no value can express exactly but that lies wholly inside one value the schema lists, such as a district of a listed city. Write the condition for that value, because leaving it out would send the campaign far beyond what the brief asked for, and quote the part in unmapped all the same, because the condition is still wider than the brief.
 
 | Prompt | Model | Effort | `correct` | `en-district-not-city` | The other 15 cases |
 |---|---|---|---|---|---|
-| As it is | `claude-haiku-5-5` | default | 45/48 | 0/3 | 45/45 |
-| As it is | `claude-sonnet-5-5` | default | 45/48 | 0/3 | 45/45 |
+| As it was | `claude-haiku-5-5` | default | 45/48 | 0/3 | 45/45 |
+| As it was | `claude-sonnet-5-5` | default | 45/48 | 0/3 | 45/45 |
 | With the sentence | `claude-haiku-5-5` | default | 48/48 | 3/3 | 45/45 |
 | With the sentence | `claude-sonnet-5-5` | default | 48/48 | 3/3 | 45/45 |
 | With the sentence | `claude-haiku-5-5` | `low` | 45/48 | 3/3 | 42/45 |
 
-- **With the sentence both models are eligible,** and the cheaper one is Haiku 5.5: $0.0005 a call against $0.0081, at a median of 1.8 s against 1.7 s.
-- **`low` is out for Haiku.** It failed `garbage` in three of three: it quoted the garbage brief as an unmapped part, so the marketer would read "no one matches" where the brief names nobody. The rule call would keep the model's own effort.
-- **A brief that names only a district changes its meaning.** A seventeenth brief, "Kadıköy'deki kullanıcılarımıza yeni mağazamızın açıldığını duyur.", was run with the sentence: `city = İstanbul` with the district quoted, in 9 of 9. Today that brief selects nobody. With the sentence it selects all of İstanbul, with the warning.
-- **The warning's words would be half true for a district.** The design brief has "This part of your brief couldn't be turned into a rule, so the audience ignores it." For a district the audience does not ignore it: it uses the city.
+- **With the sentence both models are eligible,** and no other case changed.
+- **`low` is out for Haiku.** It failed `garbage` in three of three: it quoted the garbage brief as an unmapped part, so the marketer would read "no one matches" where the brief names nobody. The rule call keeps the model's own effort.
+- **A brief that names only a district changed its meaning.** A seventeenth brief, "Kadıköy'deki kullanıcılarımıza yeni mağazamızın açıldığını duyur.", was run with the sentence and is in these three result files only: `city = İstanbul` with the district quoted, in 9 of 9. Before the sentence such a brief selected nobody. Now it selects all of İstanbul, with the warning.
+- **The warning's words changed with it.** They were "This part of your brief couldn't be turned into a rule, so the audience ignores it." For a district the audience does not ignore the part: it uses the city. They are now "so the audience is wider than it describes", which holds for both (`docs/DESIGN_BRIEF.md`).
+
+### The rule call, ten repeats with the new prompt
+
+Three repeats were not enough for the marketer to set a default on, so decision rule 6 was added and run: 16 cases, ten repeats, both models at their own effort.
+
+| Model | `correct` | `first_attempt` | Cases that failed once or more | Cost of a call |
+|---|---|---|---|---|
+| `claude-haiku-5-5` | 160/160 | 140/140 | none | $0.00048 |
+| `claude-sonnet-5-5` | 160/160 | 140/140 | none | $0.00807 |
+
+| Model | Total, median | Total, p95 | Longest | A rule on the first reply (140 trials): median, p95, longest | A brief with no audience (20 trials): median, longest |
+|---|---|---|---|---|---|
+| `claude-haiku-5-5` | 2.1 s | 4.7 s | 6.3 s | 2.0 s, 2.5 s, 4.8 s | 4.6 s, 6.3 s |
+| `claude-sonnet-5-5` | 1.6 s | 7.9 s | 12.1 s | 1.6 s, 2.4 s, 2.7 s | 7.3 s, 12.1 s |
+
+- **No case failed, on either model.** The rule asked for no case failing more than once in ten, so Haiku 5.5 is the default. The district case passed 10 of 10 on both.
+- **Haiku is 0.4 s slower on a rule and faster on a refusal.** It thinks before most replies: 134 of 160 against Sonnet's 39. A brief that names no audience takes three replies before it is refused, and there Haiku's speed shows.
+- **No trial was retried by the SDK and none ended in an error,** so no trial is left out of the latency.
+- **What ten repeats can and cannot say.** With 160 trials and no failure, a failure rate above about 2% over these cases would be a surprise. It says nothing about a kind of brief that is not among the 16.

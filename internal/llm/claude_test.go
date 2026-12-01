@@ -105,7 +105,7 @@ func TestClaudeRule(t *testing.T) {
 	}
 
 	request, _ := sent(t, requests)
-	if request["model"] != "claude-sonnet-5-5" || request["max_tokens"] != float64(llm.MaxTokens) {
+	if request["model"] != "claude-haiku-5-5" || request["max_tokens"] != float64(llm.MaxTokens) {
 		t.Errorf("model %v, max_tokens %v", request["model"], request["max_tokens"])
 	}
 	config, _ := request["output_config"].(map[string]any)

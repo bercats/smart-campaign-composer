@@ -7,7 +7,7 @@ Take-home case. A marketer's brief becomes an audience and SMS and email copy th
 - API shapes: `docs/API.md` (written in work item 3)
 - Reasons: `DECISIONS.md`
 
-**Status.** The flow runs end to end. The audience is real (item 5) and its rule comes from Claude, or from the demo fake when no key is set (item 6). The copy comes from the same model layer: streamed, validated against the limits, saved, and editable (item 7). The email layout is a placeholder until item 15, and approval still queues every user. The status of every item is in `docs/PLAN.md`. The commands and paths below are the target. If one does not exist yet, the current work item creates it. If one stops being true, fix this file in the same change.
+**Status.** The flow runs end to end. The audience is real (item 5) and its rule comes from Claude, or from the demo fake when no key is set (item 6). The copy comes from the same model layer: streamed, validated against the limits, saved, and editable (item 7). The copy call's model and effort come from the eval in `docs/evals.md`; the rule call's default is still open there (item 8). The email layout is a placeholder until item 15, and approval still queues every user. The status of every item is in `docs/PLAN.md`. The commands and paths below are the target. If one does not exist yet, the current work item creates it. If one stops being true, fix this file in the same change.
 
 ## Commands
 
@@ -37,6 +37,7 @@ cmd/api                 HTTP API and streams
 cmd/worker              sender: claim, rate limit, retry, reaper
 cmd/mockprovider        fake SMS and email provider
 cmd/setup               runs once: migrate, seed
+cmd/eval                make eval: the two Claude calls on the golden briefs; results in docs/evals/
 internal/segment        rule types, field catalog, validator, compiler (no I/O)
 internal/content        content validator, variable rendering, email layout (no I/O)
 internal/llm            Client interface, Claude adapter, fakes, validation loop

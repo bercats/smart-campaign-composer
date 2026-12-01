@@ -153,6 +153,40 @@ func TestClaudeContentStreams(t *testing.T) {
 	}
 }
 
+// The copy's default effort belongs to its default model. With another model from env no
+// effort is sent unless env sets one, so a model that takes no effort is not refused.
+func TestClaudeContentDefaults(t *testing.T) {
+	for _, tc := range []struct {
+		env           map[string]string
+		model, effort any
+	}{
+		{map[string]string{}, "claude-sonnet-5-5", "low"},
+		{map[string]string{"ANTHROPIC_EFFORT_CONTENT": "high"}, "claude-sonnet-5-5", "high"},
+		{map[string]string{"ANTHROPIC_MODEL_CONTENT": "claude-haiku-5-5"}, "claude-haiku-5-5", nil},
+		{map[string]string{"ANTHROPIC_MODEL_CONTENT": "claude-haiku-5-5", "ANTHROPIC_EFFORT_CONTENT": "medium"}, "claude-haiku-5-5", "medium"},
+	} {
+		requests := make(chan []byte, 1)
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			body, _ := io.ReadAll(r.Body)
+			requests <- body
+			data, _ := os.ReadFile("testdata/content.sse")
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.Write(data)
+		}))
+		tc.env["ANTHROPIC_API_KEY"] = "test-key"
+		claude := llm.NewClaude(func(name string) string { return tc.env[name] }, option.WithBaseURL(server.URL))
+		if _, err := claude.StreamContent(context.Background(), llm.ContentRequest{Brief: exampleBrief, MaxTokens: llm.MaxTokens}, func(string) {}); err != nil {
+			t.Fatal(err)
+		}
+		server.Close()
+		request, _ := sent(t, requests)
+		config, _ := request["output_config"].(map[string]any)
+		if request["model"] != tc.model || config["effort"] != tc.effort {
+			t.Errorf("env %v: model %v, effort %v, want %v and %v", tc.env, request["model"], config["effort"], tc.model, tc.effort)
+		}
+	}
+}
+
 // The marketer's note travels as data in the user turn, after the brief, and only when there
 // is one. It never becomes part of the system prompt.
 func TestClaudeContentCarriesTheNote(t *testing.T) {

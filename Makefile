@@ -1,4 +1,4 @@
-.PHONY: up down reset logs test spec-lock verify-spec
+.PHONY: up down reset logs test spec-lock verify-spec eval
 
 # Build and start everything. The app is on http://localhost:8080.
 up:
@@ -40,3 +40,9 @@ verify-spec:
 test: verify-spec
 	docker compose run --rm --build go-test; status=$$?; docker compose rm --stop --force test-db; exit $$status
 	docker compose run --rm --build web-test
+
+# Paid calls to the Claude API, never part of test: both calls on the briefs of cmd/eval/golden.json,
+# on every model, with the results in docs/evals/. Needs ANTHROPIC_API_KEY, from the environment
+# or from .env. ARGS are the flags of cmd/eval: make eval ARGS="-cases tr-example -repeats 1".
+eval:
+	docker compose run --rm --build eval go run ./cmd/eval $(ARGS)

@@ -16,15 +16,22 @@ import (
 	"github.com/bercats/smart-campaign-composer/internal/segment"
 )
 
-// defaultModel is provisional for both calls until the evals of item 8 choose per call.
-const defaultModel = "claude-sonnet-5-5"
+// The defaults of the two calls. The eval of docs/evals.md chose the copy's: Sonnet 5.5 at low
+// effort passed every case, and Haiku 5.5 lost a marketer's edit on a regeneration. The
+// rule's model is provisional until the same eval has an answer for it.
+const (
+	defaultRuleModel     = "claude-sonnet-5-5"
+	defaultContentModel  = "claude-sonnet-5-5"
+	defaultContentEffort = "low"
+)
 
 // Claude is the Client on the Claude API. Both calls use structured outputs, so a complete
 // reply is JSON of the schema. What the JSON means is checked by the validation loop.
 //
 // A request never carries a thinking field: the models accept different thinking settings and
 // all of them accept none, so a model switched through env cannot be refused. Depth is set by
-// effort, and an effort that is not set is left to the model's default.
+// effort. A default effort belongs to its default model: with another model from env, an
+// effort that env does not set is left out, which is that model's own default.
 type Claude struct {
 	client                    anthropic.Client
 	ruleModel, contentModel   string
@@ -40,14 +47,18 @@ var _ Client = (*Claude)(nil)
 // holds none.
 func NewClaude(getenv func(string) string, opts ...option.RequestOption) *Claude {
 	opts = append([]option.RequestOption{option.WithAPIKey(strings.TrimSpace(getenv("ANTHROPIC_API_KEY")))}, opts...)
-	return &Claude{
+	c := &Claude{
 		client:        anthropic.NewClient(opts...),
-		ruleModel:     cmp.Or(getenv("ANTHROPIC_MODEL_RULE"), defaultModel),
-		contentModel:  cmp.Or(getenv("ANTHROPIC_MODEL_CONTENT"), defaultModel),
+		ruleModel:     cmp.Or(getenv("ANTHROPIC_MODEL_RULE"), defaultRuleModel),
+		contentModel:  cmp.Or(getenv("ANTHROPIC_MODEL_CONTENT"), defaultContentModel),
 		ruleEffort:    getenv("ANTHROPIC_EFFORT_RULE"),
 		contentEffort: getenv("ANTHROPIC_EFFORT_CONTENT"),
 		ruleSystem:    rulePrompt(),
 	}
+	if getenv("ANTHROPIC_MODEL_CONTENT") == "" && c.contentEffort == "" {
+		c.contentEffort = defaultContentEffort
+	}
+	return c
 }
 
 // FromEnv picks the Client by LLM_PROVIDER: claude, fake, or auto, which is the default and
@@ -168,7 +179,7 @@ func (c *Claude) StreamContent(ctx context.Context, req ContentRequest, emit fun
 func params(model, effort, system string, schema map[string]any, brief, current, note, rejected string, feedback []string, maxTokens int) anthropic.MessageNewParams {
 	user := "<brief>\n" + brief + "\n</brief>"
 	if current != "" {
-		user +="\n\n<current_messages>\n" + current + "\n</current_messages>"
+		user += "\n\n<current_messages>\n" + current + "\n</current_messages>"
 	}
 	if note != "" {
 		user += "\n\n<note>\n" + note + "\n</note>"

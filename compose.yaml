@@ -108,5 +108,19 @@ services:
       target: build
     command: ["npm", "test"]
 
+  # The runner of `make eval`. It makes paid calls to the Claude API, so it has a profile of
+  # its own and nothing starts it but that target.
+  eval:
+    profiles: [eval]
+    build:
+      context: .
+      target: build
+    command: ["go", "run", "./cmd/eval"]
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes:
+      # The results are written here. docs/ is not in the image.
+      - ./docs/evals:/src/docs/evals
+
 volumes:
   dbdata:

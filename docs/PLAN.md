@@ -26,7 +26,7 @@ Due on the night of Fri 4 Dec 2026 (case shared 27 Nov, 7 days). That is the off
 | 5 | Segment rule and audience | yes | M | done |
 | 6 | LLM layer and validation loop | yes | L | done |
 | 7 | Content: validator, generation, editing | yes | L | done |
-| 8 | Evals and model defaults | no | M | todo |
+| 8 | Evals and model defaults | no | M | in progress |
 | 9 | Approval and materialization | yes | M | todo |
 | 10 | Mock provider | no | M | todo |
 | 11 | Worker | yes | L | todo |
@@ -375,7 +375,7 @@ Needs an API key. Never part of `make test`. Use the eval guide in the `claude-a
   - an unsupported request, which expects `unmapped`
   - an instruction injected into the brief
   - a garbage brief
-- `make eval` runs every brief against Haiku 5.5, Sonnet 5.5 and Opus 5.5, three repeats each, for both calls.
+- `make eval` runs every brief against Haiku 5.5 and Sonnet 5.5, three repeats each, for both calls. Opus 5.5 was in this list and was taken out on 2026-12-01, before the first run: it is more than these two calls need, and at twice Sonnet's price it would not become a default whatever it scored.
 - Measures:
   - **Rule accuracy:** the normalized rule equals the expected one; `unmapped` is raised when expected; first-attempt valid rate.
   - **Content accuracy:** first-attempt valid rate; the language matches the brief; the offer is present; no invented link or number.
@@ -391,6 +391,12 @@ Needs an API key. Never part of `make test`. Use the eval guide in the `claude-a
 - The reasoning in `DECISIONS.md` entry 7.
 
 **Done when.** The table exists, the defaults are set from it, and any prompt change it caused is noted with before and after numbers.
+
+**Outcome so far (2026-12-01).** The eval ran: 18 cases, two models, three repeats, $1.64 in all. The numbers are in `docs/evals.md`.
+
+- **The copy call is decided:** Sonnet 5.5 at low effort. Haiku 5.5 lost the marketer's edit on a regeneration in 2 of 3 repeats.
+- **The rule call is open.** Both models fail one case in every repeat, a brief for a district, because the prompt tells them not to approximate. One sentence that fixes it is measured in `docs/evals.md` and waits for the human, since it changes what a district means. With it, Haiku 5.5 would be the default.
+- **What differs from the list above:** Opus 5.5 is not run. There are 18 cases, with two regenerations with a note and one brief that addresses everyone among them. The harness has a spending limit, `-max-usd`.
 
 ### 9. Approval and materialization (TDD)
 

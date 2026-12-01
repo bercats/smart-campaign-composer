@@ -44,16 +44,16 @@ func TestTheDatabaseDecidesWhoWritesTheCopy(t *testing.T) {
 		return c
 	}
 
-	_, err = campaign.StartGeneration(ctx, pool, id, time.Minute)
+	_, err = campaign.StartGeneration(ctx, pool, id, 0, time.Minute)
 	refused("a generation for a draft", err)
 	ok("derive", campaign.DeriveAudience(ctx, pool, id, "b", ruleBrief))
 
-	lease, err := campaign.StartGeneration(ctx, pool, id, time.Minute)
+	lease, err := campaign.StartGeneration(ctx, pool, id, 1, time.Minute)
 	ok("the first generation", err)
 	if !now().Generating {
 		t.Errorf("the campaign is not generating under a live lease")
 	}
-	_, err = campaign.StartGeneration(ctx, pool, id, time.Minute)
+	_, err = campaign.StartGeneration(ctx, pool, id, 1, time.Minute)
 	refused("a second generation", err)
 	refused("a manual save while a generation runs", campaign.SaveContent(ctx, pool, id, 0, copy, lengths))
 	refused("deriving the audience while a generation runs", campaign.DeriveAudience(ctx, pool, id, "b", ruleBrief))
@@ -78,15 +78,23 @@ func TestTheDatabaseDecidesWhoWritesTheCopy(t *testing.T) {
 		t.Errorf("the version is %d after two saves", c.ContentVersion)
 	}
 
+	// A generation starts only from the version its tab shows. One that still shows the copy
+	// from before the edit takes no lease, so it cannot replace an edit it never showed.
+	_, err = campaign.StartGeneration(ctx, pool, id, 2, time.Minute)
+	refused("a generation from the version before the edit", err)
+	if now().Generating {
+		t.Errorf("a generation from an old version took the lease")
+	}
+
 	// A lease runs out on the database clock. The next generation takes it, and the one that
 	// held it before can no longer save or free it.
-	first, err := campaign.StartGeneration(ctx, pool, id, time.Millisecond)
+	first, err := campaign.StartGeneration(ctx, pool, id, 3, time.Millisecond)
 	ok("a short lease", err)
 	time.Sleep(50 * time.Millisecond)
 	if now().Generating {
 		t.Errorf("a lease that ran out still counts")
 	}
-	second, err := campaign.StartGeneration(ctx, pool, id, time.Minute)
+	second, err := campaign.StartGeneration(ctx, pool, id, 3, time.Minute)
 	ok("a generation after the lease ran out", err)
 	refused("a save by the generation whose lease ran out", campaign.SaveGenerated(ctx, pool, id, first, copy, lengths))
 	ok("end the lease that ran out", campaign.EndGeneration(ctx, pool, id, first))
@@ -97,7 +105,7 @@ func TestTheDatabaseDecidesWhoWritesTheCopy(t *testing.T) {
 
 	// A lease that ran out no longer keeps an edit out. The edit is saved, and the generation
 	// that held the lease finds it gone: it saves nothing over the edit.
-	late, err := campaign.StartGeneration(ctx, pool, id, time.Millisecond)
+	late, err := campaign.StartGeneration(ctx, pool, id, 3, time.Millisecond)
 	ok("another short lease", err)
 	time.Sleep(50 * time.Millisecond)
 	edit := content.Content{SMS: "edit", EmailSubject: "s", EmailBody: "b"}

@@ -59,7 +59,7 @@ async function run(action?: () => Promise<unknown>) {
 // The streamed text is a draft until the validated event. After a failure the last draft stays on screen.
 async function generate() {
   progress.value = ''
-  for await (const event of generateContent(props.id)) {
+  for await (const event of generateContent(props.id, campaign.value!.content_version)) {
     if (event.type === 'attempt') Object.assign(draft, { sms: '', email_subject: '', email_body: '' })
     else if (event.type === 'delta') draft[event.field] += event.text
     else if (event.type === 'invalid')

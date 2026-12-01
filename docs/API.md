@@ -139,7 +139,7 @@ One broken rule. Every problem is reported together, never only the first.
 | `rule` | no audience derived yet | See [rule](#rule). |
 | `audience` | `rule` is null | See [audience](#audience). |
 | `content` | no content saved | Three plain-text fields. `email_body` separates paragraphs with a blank line. |
-| `content_version` | never | 0 in a draft. It goes up by one on every save and every time the audience is derived, and never goes down. So an edit or an approval that started from the messages as they were before either answers `stale_version`. |
+| `content_version` | never | 0 in a draft. It goes up by one on every save and every time the audience is derived, and never goes down. So an edit, a generation or an approval that started from the messages as they were before either answers `stale_version`. |
 | `lengths` | `content` is null | The worst-case length of each limited field, measured when the content was saved, with the limit. `email_body` has no limit and is not listed. It is not measured again on read: if a person with a longer name joins the audience later, the worker's check at send fails that one message as `too_long`. |
 | `delivery` | not approved | See [delivery](#delivery). |
 
@@ -240,11 +240,13 @@ The page shows the step the status dictates. One exception lives in the tab that
 One content generation runs per campaign at a time.
 
 - `POST /campaigns/{id}/content` takes the lease with a conditional UPDATE on the database clock before it streams, and before it reads the brief and the audience it writes for.
+- The same UPDATE asks for the `content_version` the request carries, so the lease is taken only from the messages the asking tab shows.
 - The lease is released when the stream ends: validated, failed, or the client disconnected. After a crash it expires on its own, 2 minutes and 15 seconds after it was taken: a generation gives up after 2 minutes, so one that is still running always holds its lease.
 - The lease is also what a generation saves with. One whose lease ran out and was taken by another, or was cleared by a saved edit, saves nothing.
 - `generating` is `true` while a lease is live.
 - **While it is live, deriving the audience, starting another generation, and saving content answer 409 `generating`.**
 - **A generation never replaces an edit that was saved while it ran, because none can be.** The refused edit stays in its editor. When the generation has saved, the version has moved on, and the same save answers `stale_version`: [PUT](#put-campaignsidcontent) says what the page does then.
+- **A generation never starts over an edit its tab has not shown.** If another tab saved an edit since the asking tab loaded, the generation answers 409 `stale_version`: no lease is taken, Claude is not asked, and the edit stays. This holds with a note and without one.
 - **Approve and cancel are not blocked.** If one of them wins, the running generation finds the status changed, saves nothing, and ends its stream with `failed` and code `conflict`.
 - A tab that sees `generating: true` without owning the stream polls `GET /campaigns/{id}` every two seconds until it is `false`.
 
@@ -322,15 +324,19 @@ Two calls at the same moment each ask Claude, and the one that finishes last win
 
 Generates the three texts. The response is a stream of newline-delimited JSON, `Content-Type: application/x-ndjson`, one event per line. It is a POST read with `fetch`, never an `EventSource`, because a reconnect must not start a second generation.
 
-Request: empty, or `{ "note": "…" }` with the marketer's instruction for this version (at most 500).
+Request: `{ "content_version": 3 }`, or `{ "content_version": 3, "note": "…" }` with the marketer's instruction for this version (at most 500).
+
+`content_version` is the version the page shows, as in [PUT](#put-campaignsidcontent). In `audience_ready` with no content it is the campaign's current value. A generation replaces the messages, or with a note changes them, so it starts only from the messages the marketer has in front of them.
 
 - **With a note,** Claude is given the saved messages with it and changes them as the note asks. "Shorter" means shorter than they are, and what the note does not ask to change stays as it is, an edit the marketer saved included. The messages are read under the lease, so they are the ones this generation replaces. Text in an editor that was not saved is not among them: the page saves it first.
 - **Without a note,** or with no messages saved yet, Claude writes from the brief alone.
 
 Before the stream starts, the usual answers apply:
 
-- **409** `wrong_status` (allowed in `audience_ready` and `content_ready`), `generating`, or `audience_empty`.
-- **422** `validation_failed`: `note` is `too_long`.
+- **422** `validation_failed`: `content_version` is `required`, or `note` is `too_long`.
+- **409** `stale_version`, `wrong_status` (allowed in `audience_ready` and `content_ready`), `generating`, or `audience_empty`.
+
+On `stale_version` nothing was started. The page adopts the campaign of the answer, shows its messages and says they changed in another tab. The marketer then asks again from what they see.
 
 Once the stream starts the status is **200**, and a failure arrives as an event.
 

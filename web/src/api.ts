@@ -30,6 +30,7 @@ export interface Campaign {
   rule: Rule | null
   audience: Audience | null // null when rule is
   content: Content | null
+  content_version: number
   created_at: string
 }
 
@@ -77,8 +78,13 @@ export const approve = (id: string) => call<Campaign>('POST', `/campaigns/${id}/
 export const eventsURL = (id: string) => `/api/campaigns/${id}/events`
 
 // Generation is a POST read as a stream, never an EventSource: a reconnect must not start a second generation.
-export async function* generateContent(id: string): AsyncGenerator<ContentEvent> {
-  const res = await fetch(`/api/campaigns/${id}/content`, { method: 'POST' })
+// content_version is the version the page shows: the server refuses to write over copy it has not shown.
+export async function* generateContent(id: string, content_version: number): AsyncGenerator<ContentEvent> {
+  const res = await fetch(`/api/campaigns/${id}/content`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ content_version }),
+  })
   if (!res.ok || !res.body) throw new Error(await errorMessage(res))
   yield* ndjson<ContentEvent>(res.body)
 }

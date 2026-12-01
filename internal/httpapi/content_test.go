@@ -71,9 +71,18 @@ func stream(ctx context.Context, campaignURL, body string) ([]event, error) {
 	return events, nil
 }
 
-func generate(t *testing.T, campaignURL, body string) []event {
+// asking is the body of a POST content from a tab that shows the campaign as it is now: its
+// version, with the note when there is one.
+func asking(t *testing.T, campaignURL, note string) string {
 	t.Helper()
-	events, err := stream(context.Background(), campaignURL, body)
+	body, _ := json.Marshal(map[string]any{"content_version": get(t, campaignURL).ContentVersion, "note": note})
+	return string(body)
+}
+
+// generate runs a generation asked from such a tab and returns its stream.
+func generate(t *testing.T, campaignURL, note string) []event {
+	t.Helper()
+	events, err := stream(context.Background(), campaignURL, asking(t, campaignURL, note))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,15 +195,15 @@ func TestContentIsStreamedValidatedAndSaved(t *testing.T) {
 		t.Errorf("read back: %+v", got)
 	}
 
-	events = generate(t, url, `{"note": "Shorter"}`)
+	events = generate(t, url, "Shorter")
 	if last := events[len(events)-1]; last.Type != "validated" || last.Campaign.ContentVersion != 3 {
 		t.Errorf("a second generation ended with %+v", last)
 	}
 
 	// The note has a limit, in code points: 500 two-byte letters fit.
-	generate(t, url, `{"note": "`+strings.Repeat("ş", 500)+`"}`)
+	generate(t, url, strings.Repeat("ş", 500))
 	var env envelope
-	request(t, "POST", url+"/content", `{"note": "`+strings.Repeat("ş", 501)+`"}`, http.StatusUnprocessableEntity, &env)
+	request(t, "POST", url+"/content", asking(t, url, strings.Repeat("ş", 501)), http.StatusUnprocessableEntity, &env)
 	if p := env.Error.Problems; env.Error.Code != "validation_failed" || len(p) != 1 || *p[0].Field != "note" || p[0].Code != "too_long" || *p[0].Limit != 500 || *p[0].Actual != 501 {
 		t.Errorf("a note of 501: %+v", env.Error)
 	}
@@ -257,7 +266,7 @@ func TestContentCarriesTheNoteAndTheFeedback(t *testing.T) {
 	defer api.Close()
 	_, url := ready(t, api.URL, "the brief")
 
-	events := generate(t, url, `{"note": "Shorter"}`)
+	events := generate(t, url, "Shorter")
 	if want := []string{"attempt 1", "sms", "email_subject", "email_body", "invalid 1 sms:too_long", "attempt 2", "sms", "email_subject", "email_body", "validated"}; !slices.Equal(shape(events), want) {
 		t.Fatalf("the stream was %q", shape(events))
 	}
@@ -292,11 +301,11 @@ func TestANoteTravelsWithTheSavedCopy(t *testing.T) {
 	defer api.Close()
 	_, url := ready(t, api.URL, "the brief")
 
-	generate(t, url, `{"note": "Friendlier"}`) // nothing is saved yet
+	generate(t, url, "Friendlier") // nothing is saved yet
 	edit := content.Content{SMS: "{{first_name}}, kod SEPET30", EmailSubject: "Konu", EmailBody: "Elle yazıldı"}
 	body, _ := json.Marshal(map[string]any{"content_version": get(t, url).ContentVersion, "sms": edit.SMS, "email_subject": edit.EmailSubject, "email_body": edit.EmailBody})
 	request(t, "PUT", url+"/content", string(body), http.StatusOK, nil)
-	generate(t, url, `{"note": "Shorter"}`)
+	generate(t, url, "Shorter")
 	generate(t, url, ``)
 
 	if len(model.ContentRequests) != 3 {
@@ -311,6 +320,43 @@ func TestANoteTravelsWithTheSavedCopy(t *testing.T) {
 	}
 	if without.Current != nil {
 		t.Errorf("without a note the saved copy went along: %+v", without.Current)
+	}
+}
+
+// A generation carries the version its tab shows, as a save does. Tab B saves an edit while
+// tab A still shows the copy from before it: tab A's generation answers 409 stale_version,
+// with a note and without one, the edit stays as it is and the model is not asked. Without a
+// version nothing starts either. From the version the edit made, the generation runs.
+func TestAGenerationStartsOnlyFromTheVersionItsTabShows(t *testing.T) {
+	model := &llm.Scripted{Replies: []llm.Reply{{Text: exampleRule}, {Text: `{"sms":"new","email_subject":"s","email_body":"b"}`}}}
+	api := httptest.NewServer(httpapi.New(db.Open(t), model))
+	defer api.Close()
+	c, url := ready(t, api.URL, "the brief")
+	shown := c.ContentVersion // tab A
+	saveCopy(t, api.URL, &c)  // tab B: c is now the campaign with the edit
+
+	for _, note := range []string{"", "Shorter"} {
+		body := fmt.Sprintf(`{"content_version": %d, "note": %q}`, shown, note)
+		if code := conflictCode(t, "POST", url+"/content", body); code != "stale_version" {
+			t.Errorf("a generation from version %d with note %q: %s, want stale_version", shown, note, code)
+		}
+	}
+	for _, body := range []string{``, `{"note": "Shorter"}`} {
+		var env envelope
+		request(t, "POST", url+"/content", body, http.StatusUnprocessableEntity, &env)
+		if p := env.Error.Problems; env.Error.Code != "validation_failed" || len(p) != 1 || *p[0].Field != "content_version" || p[0].Code != "required" {
+			t.Errorf("a generation without a version, body %q: %+v", body, env.Error)
+		}
+	}
+	if got := get(t, url); got.ContentVersion != c.ContentVersion || *got.Content != *c.Content || got.Generating {
+		t.Errorf("a refused generation changed the campaign: %+v", got)
+	}
+	if len(model.ContentRequests) != 0 {
+		t.Errorf("the model was asked %d times by generations that were refused", len(model.ContentRequests))
+	}
+
+	if events := generate(t, url, ``); events[len(events)-1].Type != "validated" || get(t, url).Content.SMS != "new" {
+		t.Errorf("a generation from the current version: %q", shape(events))
 	}
 }
 
@@ -377,9 +423,10 @@ func (h held) StreamContent(ctx context.Context, req llm.ContentRequest, emit fu
 // The channel delivers the stream when it has ended.
 func start(t *testing.T, ctx context.Context, model held, campaignURL string) <-chan []event {
 	t.Helper()
+	body := asking(t, campaignURL, "")
 	done := make(chan []event, 1)
 	go func() {
-		events, err := stream(ctx, campaignURL, ``)
+		events, err := stream(ctx, campaignURL, body)
 		if err != nil && ctx.Err() == nil {
 			t.Error(err)
 		}
@@ -410,7 +457,7 @@ func TestOneGenerationAtATime(t *testing.T) {
 		t.Fatalf("while the model writes: %+v", c)
 	}
 	for _, blocked := range []struct{ method, path, body string }{
-		{"POST", "/content", ``},
+		{"POST", "/content", `{"content_version": 1}`},
 		{"POST", "/audience", ``},
 		{"PUT", "/content", `{"content_version": 1, ` + copy},
 	} {
@@ -439,7 +486,7 @@ func TestOneGenerationAtATime(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE campaigns SET generating_until = now() + interval '1 minute'`); err != nil {
 		t.Fatal(err)
 	}
-	if code := conflictCode(t, "POST", url+"/content", ``); code != "generating" || !get(t, url).Generating {
+	if code := conflictCode(t, "POST", url+"/content", `{"content_version": 2}`); code != "generating" || !get(t, url).Generating {
 		t.Errorf("under a lease that is still live: %s", code)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE campaigns SET generating_until = now() - interval '1 second'`); err != nil {
@@ -565,7 +612,7 @@ func TestSavingEditedCopy(t *testing.T) {
 	request(t, "POST", url+"/approve", ``, http.StatusOK, nil)
 	for _, u := range []string{draftURL, url} {
 		for _, call := range []struct{ method, path, body string }{
-			{"PUT", "/content", put(3, "s", "s", "b")}, {"POST", "/content/check", put(3, "s", "s", "b")}, {"POST", "/content", ``},
+			{"PUT", "/content", put(3, "s", "s", "b")}, {"POST", "/content/check", put(3, "s", "s", "b")}, {"POST", "/content", `{"content_version": 3}`},
 		} {
 			if code := conflictCode(t, call.method, u+call.path, call.body); code != "wrong_status" {
 				t.Errorf("%s %s%s: %s, want wrong_status", call.method, u, call.path, code)
@@ -622,7 +669,7 @@ func TestNobodyReachableRefusesContent(t *testing.T) {
 	copy := `"sms": "s", "email_subject": "s", "email_body": "b"}`
 	for _, url := range []string{noMatch, noConsent} {
 		for _, call := range []struct{ method, path, body string }{
-			{"POST", "/content", ``}, {"PUT", "/content", `{"content_version": 1, ` + copy}, {"POST", "/content/check", `{` + copy},
+			{"POST", "/content", `{"content_version": 1}`}, {"PUT", "/content", `{"content_version": 1, ` + copy}, {"POST", "/content/check", `{` + copy},
 		} {
 			if code := conflictCode(t, call.method, url+call.path, call.body); code != "audience_empty" {
 				t.Errorf("%s %s%s: %s, want audience_empty", call.method, url, call.path, code)

@@ -67,6 +67,9 @@ type Field struct {
 	// Column is the users column of an Attribute. It is empty for an Event.
 	Column string
 	Ops    []string // the operators a rule may use with this field
+	// Known holds values of an Attribute that a rule may use although no user has them. Such a
+	// rule matches nobody. Validate and Schema do not read it: the caller adds it to Values.
+	Known []string
 
 	says, saysNot string // Describe's wording
 }
@@ -74,13 +77,29 @@ type Field struct {
 // Catalog is the one table behind Validate, Compile, Describe and Schema: every field a rule
 // may name. A field is added only when a brief needs it.
 var Catalog = []Field{
-	{Name: "city", Kind: Attribute, Column: "city", Ops: []string{OpEq, OpIn}, says: "Live in"},
+	{Name: "city", Kind: Attribute, Column: "city", Ops: []string{OpEq, OpIn}, Known: provinces, says: "Live in"},
 	{Name: "add_to_cart", Kind: Event, Ops: []string{OpDid, OpDidNot}, says: "Added to cart", saysNot: "Did not add to cart"},
 	{Name: "purchase", Kind: Event, Ops: []string{OpDid, OpDidNot}, says: "Purchased", saysNot: "Did not purchase"},
 }
 
-// Values holds, for each Attribute field name, the values present in the database. The
-// package does no I/O, so the caller loads them.
+// provinces are Turkey's 81, in the order of their plate codes. With them a brief for a city
+// nobody lives in becomes a rule that matches nobody. Without them the city could only be
+// quoted in Unmapped, and the audience would ignore it.
+// shortcut: Turkey only, replace with a table of the places the business serves when it has users elsewhere.
+var provinces = []string{
+	"Adana", "Adıyaman", "Afyonkarahisar", "Ağrı", "Amasya", "Ankara", "Antalya", "Artvin", "Aydın",
+	"Balıkesir", "Bilecik", "Bingöl", "Bitlis", "Bolu", "Burdur", "Bursa", "Çanakkale", "Çankırı",
+	"Çorum", "Denizli", "Diyarbakır", "Edirne", "Elazığ", "Erzincan", "Erzurum", "Eskişehir", "Gaziantep",
+	"Giresun", "Gümüşhane", "Hakkâri", "Hatay", "Isparta", "Mersin", "İstanbul", "İzmir", "Kars",
+	"Kastamonu", "Kayseri", "Kırklareli", "Kırşehir", "Kocaeli", "Konya", "Kütahya", "Malatya", "Manisa",
+	"Kahramanmaraş", "Mardin", "Muğla", "Muş", "Nevşehir", "Niğde", "Ordu", "Rize", "Sakarya",
+	"Samsun", "Siirt", "Sinop", "Sivas", "Tekirdağ", "Tokat", "Trabzon", "Tunceli", "Şanlıurfa",
+	"Uşak", "Van", "Yozgat", "Zonguldak", "Aksaray", "Bayburt", "Karaman", "Kırıkkale", "Batman",
+	"Şırnak", "Bartın", "Ardahan", "Iğdır", "Yalova", "Karabük", "Kilis", "Osmaniye", "Düzce",
+}
+
+// Values holds, for each Attribute field name, the values a rule may use: those present in
+// the database and the field's Known ones. The package does no I/O, so the caller loads them.
 type Values map[string][]string
 
 // Code names the check a Problem failed. The values are the problem codes of docs/API.md.

@@ -152,7 +152,7 @@ A flat list of conditions, all of which must hold, and the parts of the brief th
 - `unmapped` is a list of quotes from the brief, such as `"premium customers"`. A non-empty list is a warning, never an error: the audience ignores those parts. With no conditions it is the reason nobody matches.
 - A rule holds 1 to 10 conditions. The fields are `city`, `add_to_cart` and `purchase`.
 - A rule with no conditions is how "nothing in the brief can be applied" is stored: Claude found no condition for what the brief says about the recipients, such as a city no user lives in, and quoted those parts in `unmapped`. It matches nobody, never everyone: `audience` holds zeros and an empty `sample`.
-- A `value` must be present in the database: today, the city of at least one user, compared exactly. This is checked when the rule is stored. If the last such user is gone later, the rule matches nobody.
+- A `value` must be a known one, compared exactly: for `city`, the city of at least one user or one of Turkey's 81 provinces. This is checked when the rule is stored. A known city nobody lives in is a valid rule that matches nobody: `"Live in Elazığ"`, with zeros in `audience`. A place that is neither, such as a district or a city abroad, cannot be a condition and is quoted in `unmapped`.
 - `within_days` is 1 to 365. An event counts when it occurred later than the database's `now()` minus that many days. An event exactly that old is outside.
 
 ### Audience

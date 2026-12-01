@@ -202,10 +202,10 @@ func TestAudienceCanBeDerivedAgainUntilApproval(t *testing.T) {
 	}
 }
 
-// The rule is checked against the values in the database before it is stored. With nobody in
-// İstanbul the demo's rule is refused on every attempt, and the answer carries the validator's
-// reason. Nothing is saved.
-func TestAudienceRefusesARuleWithAValueTheDatabaseDoesNotHave(t *testing.T) {
+// A city nobody lives in is still a city: the rule is stored and matches nobody. The demo
+// rule names İstanbul, and here no user lives there. A value that is no known city at all is
+// still refused: the Atlantis cases of the tests below.
+func TestAudienceOfAKnownCityNobodyLivesInIsNobody(t *testing.T) {
 	pool := db.Open(t)
 	api := httptest.NewServer(httpapi.New(pool, demo))
 	defer api.Close()
@@ -214,16 +214,13 @@ func TestAudienceRefusesARuleWithAValueTheDatabaseDoesNotHave(t *testing.T) {
 	}
 
 	request(t, "POST", api.URL+"/campaigns", `{"brief": "first"}`, http.StatusCreated, nil)
-	var env envelope
-	request(t, "POST", api.URL+"/campaigns/1/audience", `{"brief": "second"}`, http.StatusUnprocessableEntity, &env)
-	if env.Error.Code != "rule_invalid" || len(env.Error.Problems) != 1 ||
-		env.Error.Problems[0].Code != "value_not_allowed" || env.Error.Problems[0].Field != nil {
-		t.Fatalf("want rule_invalid with one value_not_allowed problem on no field, got %+v", env)
-	}
 	var c campaign.Campaign
-	request(t, "GET", api.URL+"/campaigns/1", ``, http.StatusOK, &c)
-	if c.Status != "draft" || c.Brief != "first" || c.Rule != nil {
-		t.Fatalf("a refused rule changed the campaign: %+v", c)
+	request(t, "POST", api.URL+"/campaigns/1/audience", ``, http.StatusOK, &c)
+	if c.Status != "audience_ready" || c.Rule == nil || len(c.Rule.Conditions) != 3 || c.Rule.Conditions[0].Text != "Live in İstanbul" {
+		t.Fatalf("want the rule stored with its city, got %+v with rule %+v", c, c.Rule)
+	}
+	if a := c.Audience; a == nil || a.Matched != 0 || len(a.Sample) != 0 {
+		t.Fatalf("want an audience of nobody, got %+v", a)
 	}
 }
 
@@ -237,6 +234,10 @@ func TestAudienceIsTheModelsValidatedRule(t *testing.T) {
 	}}
 	api := httptest.NewServer(httpapi.New(pool, model))
 	defer api.Close()
+	// A city that only the database knows: it is no province.
+	if _, err := pool.Exec(context.Background(), `UPDATE users SET city = 'Lefkoşa' WHERE city = 'İstanbul'`); err != nil {
+		t.Fatal(err)
+	}
 
 	var c campaign.Campaign
 	request(t, "POST", api.URL+"/campaigns", `{"brief": "first"}`, http.StatusCreated, nil)
@@ -245,15 +246,21 @@ func TestAudienceIsTheModelsValidatedRule(t *testing.T) {
 		!slices.Equal(c.Rule.Unmapped, []string{"premium üyeler"}) || c.Audience.Matched != 2 {
 		t.Fatalf("status %s, rule %+v, audience %+v", c.Status, c.Rule, c.Audience)
 	}
-	// The model was given the edited brief and the cities of the database, and on the second
-	// call the reply it had written and why it was refused.
+	// The model was given the edited brief and the known cities, the database's and the
+	// provinces (nobody lives in Elazığ), and on the second call the reply it had written and
+	// why it was refused.
 	if len(model.RuleRequests) != 2 {
 		t.Fatalf("the model was asked %d times, want 2", len(model.RuleRequests))
 	}
 	first, second := model.RuleRequests[0], model.RuleRequests[1]
 	schema, _ := json.Marshal(first.Schema)
-	if first.Brief != "Ankara ve İzmir'deki premium üyeler" || !strings.Contains(string(schema), `"enum":["Ankara","İstanbul","İzmir"]`) {
-		t.Errorf("first request: brief %q, schema %s", first.Brief, schema)
+	if first.Brief != "Ankara ve İzmir'deki premium üyeler" {
+		t.Errorf("first request: brief %q", first.Brief)
+	}
+	for _, city := range []string{`"Ankara"`, `"Lefkoşa"`, `"Elazığ"`} {
+		if !strings.Contains(string(schema), city) {
+			t.Errorf("first request: %s is not in the schema %s", city, schema)
+		}
 	}
 	if !strings.Contains(second.Rejected, "Atlantis") || len(second.Feedback) != 1 || !strings.Contains(second.Feedback[0], "Atlantis") {
 		t.Errorf("second request: rejected %q, feedback %q", second.Rejected, second.Feedback)

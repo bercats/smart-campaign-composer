@@ -2,6 +2,7 @@ package campaign
 
 import (
 	"context"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -74,7 +75,7 @@ func CountAudience(ctx context.Context, db *pgxpool.Pool, rule segment.Rule) (Au
 }
 
 // AllowedValues loads what segment.Validate checks values against: for each Attribute field
-// of the catalog, the values present in users.
+// of the catalog, the values present in users and the field's Known ones, sorted, each once.
 func AllowedValues(ctx context.Context, db *pgxpool.Pool) (segment.Values, error) {
 	values := segment.Values{}
 	for _, f := range segment.Catalog {
@@ -87,7 +88,9 @@ func AllowedValues(ctx context.Context, db *pgxpool.Pool) (segment.Values, error
 		if err != nil {
 			return nil, err
 		}
-		values[f.Name] = list
+		list = append(list, f.Known...)
+		slices.Sort(list)
+		values[f.Name] = slices.Compact(list)
 	}
 	return values, nil
 }

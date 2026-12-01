@@ -112,3 +112,16 @@ func TestSchemaFitsStructuredOutputs(t *testing.T) {
 		walk("", decoded)
 	}
 }
+
+// The known cities are typed by hand: 81 provinces, each once, the seed's six among them.
+func TestKnownCitiesAreThe81Provinces(t *testing.T) {
+	known := segment.Catalog[0].Known
+	if unique := slices.Compact(slices.Sorted(slices.Values(known))); len(known) != 81 || len(unique) != 81 {
+		t.Fatalf("want 81 different provinces, got %d names, %d different", len(known), len(unique))
+	}
+	for _, city := range []string{"İstanbul", "Ankara", "İzmir", "Bursa", "Antalya", "Adana", "Elazığ", "Muğla"} {
+		if !slices.Contains(known, city) {
+			t.Errorf("%q is not a known city", city)
+		}
+	}
+}

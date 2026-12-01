@@ -67,14 +67,14 @@ func TestTheDatabaseDecidesWhoWritesTheCopy(t *testing.T) {
 	}
 
 	ok("the holder saves", campaign.SaveGenerated(ctx, pool, id, lease, copy, lengths))
-	if c := now(); c.Status != "content_ready" || c.ContentVersion != 1 || c.Generating || c.Content == nil || *c.Content != copy || *c.Lengths != lengths {
+	if c := now(); c.Status != "content_ready" || c.ContentVersion != 2 || c.Generating || c.Content == nil || *c.Content != copy || *c.Lengths != lengths {
 		t.Fatalf("after the generation's save: %+v", c)
 	}
 	refused("a second save on a lease that was given back", campaign.SaveGenerated(ctx, pool, id, lease, copy, lengths))
 
-	refused("a manual save from an old version", campaign.SaveContent(ctx, pool, id, 0, copy, lengths))
-	ok("a manual save from the current version", campaign.SaveContent(ctx, pool, id, 1, copy, lengths))
-	if c := now(); c.ContentVersion != 2 {
+	refused("a manual save from an old version", campaign.SaveContent(ctx, pool, id, 1, copy, lengths))
+	ok("a manual save from the current version", campaign.SaveContent(ctx, pool, id, 2, copy, lengths))
+	if c := now(); c.ContentVersion != 3 {
 		t.Errorf("the version is %d after two saves", c.ContentVersion)
 	}
 
@@ -95,11 +95,14 @@ func TestTheDatabaseDecidesWhoWritesTheCopy(t *testing.T) {
 	}
 	ok("end", campaign.EndGeneration(ctx, pool, id, second))
 
-	// Deriving the audience again discards the copy with its lengths. The version stays.
+	// Deriving the audience again discards the copy with its lengths and moves the version on:
+	// an edit that was checked against the audience before is stale now.
 	ok("derive again", campaign.DeriveAudience(ctx, pool, id, "b", ruleBrief))
-	if c := now(); c.Status != "audience_ready" || c.Content != nil || c.Lengths != nil || c.ContentVersion != 2 {
+	if c := now(); c.Status != "audience_ready" || c.Content != nil || c.Lengths != nil || c.ContentVersion != 4 {
 		t.Errorf("after deriving again: %+v", c)
 	}
+	refused("an edit from before the audience was derived again", campaign.SaveContent(ctx, pool, id, 3, copy, lengths))
+	ok("an edit from after it", campaign.SaveContent(ctx, pool, id, 4, copy, lengths))
 }
 
 // The longest first name is counted in code points, like the limits, over everyone the rule

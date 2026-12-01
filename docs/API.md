@@ -139,7 +139,7 @@ One broken rule. Every problem is reported together, never only the first.
 | `rule` | no audience derived yet | See [rule](#rule). |
 | `audience` | `rule` is null | See [audience](#audience). |
 | `content` | no content saved | Three plain-text fields. `email_body` separates paragraphs with a blank line. |
-| `content_version` | never | 0 with no content. It goes up by one on every save and never goes down, even when content is discarded. |
+| `content_version` | never | 0 in a draft. It goes up by one on every save and every time the audience is derived, and never goes down. So an edit or an approval that started from the messages as they were before either answers `stale_version`. |
 | `lengths` | `content` is null | The worst-case length of each limited field, measured when the content was saved, with the limit. `email_body` has no limit and is not listed. It is not measured again on read: if a person with a longer name joins the audience later, the worker's check at send fails that one message as `too_long`. |
 | `delivery` | not approved | See [delivery](#delivery). |
 
@@ -239,7 +239,7 @@ The page shows the step the status dictates. One exception lives in the tab that
 
 One content generation runs per campaign at a time.
 
-- `POST /campaigns/{id}/content` takes the lease with a conditional UPDATE on the database clock before it streams.
+- `POST /campaigns/{id}/content` takes the lease with a conditional UPDATE on the database clock before it streams, and before it reads the brief and the audience it writes for.
 - The lease is released when the stream ends: validated, failed, or the client disconnected. After a crash it expires on its own, 2 minutes and 15 seconds after it was taken: a generation gives up after 2 minutes, so one that is still running always holds its lease.
 - The lease is also what a generation saves with. One whose lease ran out and was taken by another saves nothing.
 - `generating` is `true` while a lease is live.

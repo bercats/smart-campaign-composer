@@ -162,7 +162,7 @@ func TestContentIsStreamedValidatedAndSaved(t *testing.T) {
 	api := httptest.NewServer(httpapi.New(db.Open(t), demo))
 	defer api.Close()
 	c, url := ready(t, api.URL, "first")
-	if c.ContentVersion != 0 || c.Content != nil || c.Lengths != nil || c.Generating {
+	if c.ContentVersion != 1 || c.Content != nil || c.Lengths != nil || c.Generating { // deriving the audience was version 1
 		t.Fatalf("before any content: %+v", c)
 	}
 
@@ -175,19 +175,19 @@ func TestContentIsStreamedValidatedAndSaved(t *testing.T) {
 	}
 	draft := drafted(events)
 	saved := events[len(events)-1].Campaign
-	if saved == nil || saved.Status != "content_ready" || saved.Content == nil || *saved.Content != draft || saved.ContentVersion != 1 || saved.Generating {
+	if saved == nil || saved.Status != "content_ready" || saved.Content == nil || *saved.Content != draft || saved.ContentVersion != 2 || saved.Generating {
 		t.Fatalf("the validated event carries %+v, the draft was %+v", saved, draft)
 	}
 	// Measured with the longest name of the audience, not with the first one of the sample.
 	if want := content.Measure(draft, longest); saved.Lengths == nil || *saved.Lengths != want || want == content.Measure(draft, "Ayşe") {
 		t.Errorf("lengths %+v, want %+v", saved.Lengths, want)
 	}
-	if got := get(t, url); got.Status != "content_ready" || *got.Content != draft || got.ContentVersion != 1 {
+	if got := get(t, url); got.Status != "content_ready" || *got.Content != draft || got.ContentVersion != 2 {
 		t.Errorf("read back: %+v", got)
 	}
 
 	events = generate(t, url, `{"note": "Shorter"}`)
-	if last := events[len(events)-1]; last.Type != "validated" || last.Campaign.ContentVersion != 2 {
+	if last := events[len(events)-1]; last.Type != "validated" || last.Campaign.ContentVersion != 3 {
 		t.Errorf("a second generation ended with %+v", last)
 	}
 
@@ -229,7 +229,7 @@ func TestDemoMessageScenarios(t *testing.T) {
 			t.Errorf("the invalid event's problem: %+v", p)
 		}
 	}
-	if c := get(t, url); c.Status != "content_ready" || c.ContentVersion != 1 {
+	if c := get(t, url); c.Status != "content_ready" || c.ContentVersion != 2 {
 		t.Errorf("second attempt: %+v", c)
 	}
 
@@ -243,7 +243,7 @@ func TestDemoMessageScenarios(t *testing.T) {
 	if failed.Message == "" || failed.Campaign != nil || failed.Draft == nil || *failed.Draft != drafted(events) || failed.Draft.SMS == "" {
 		t.Errorf("the failed event: %+v with draft %+v", failed, failed.Draft)
 	}
-	if c := get(t, url); c.Status != "audience_ready" || c.Content != nil || c.ContentVersion != 0 || c.Generating {
+	if c := get(t, url); c.Status != "audience_ready" || c.Content != nil || c.ContentVersion != 1 || c.Generating {
 		t.Errorf("a failed generation changed the campaign: %+v", c)
 	}
 }
@@ -312,7 +312,7 @@ func TestContentAnswersForTheModelsFailures(t *testing.T) {
 			if tc.draft && *failed.Draft != drafted(events) {
 				t.Errorf("the draft is %+v, the stream showed %+v", *failed.Draft, drafted(events))
 			}
-			if c := get(t, url); c.Status != "audience_ready" || c.Content != nil || c.ContentVersion != 0 || c.Generating {
+			if c := get(t, url); c.Status != "audience_ready" || c.Content != nil || c.ContentVersion != 1 || c.Generating {
 				t.Fatalf("a failure changed the campaign: %+v", c)
 			}
 		})
@@ -380,7 +380,7 @@ func TestOneGenerationAtATime(t *testing.T) {
 	for _, blocked := range []struct{ method, path, body string }{
 		{"POST", "/content", ``},
 		{"POST", "/audience", ``},
-		{"PUT", "/content", `{"content_version": 0, ` + copy},
+		{"PUT", "/content", `{"content_version": 1, ` + copy},
 	} {
 		if code := conflictCode(t, blocked.method, url+blocked.path, blocked.body); code != "generating" {
 			t.Errorf("%s %s while a generation runs: %s, want generating", blocked.method, blocked.path, code)
@@ -390,7 +390,7 @@ func TestOneGenerationAtATime(t *testing.T) {
 
 	close(model.release)
 	events := <-done
-	if c := get(t, url); len(events) == 0 || events[len(events)-1].Type != "validated" || c.Generating || c.ContentVersion != 1 {
+	if c := get(t, url); len(events) == 0 || events[len(events)-1].Type != "validated" || c.Generating || c.ContentVersion != 2 {
 		t.Fatalf("after the generation: %q, %+v", shape(events), c)
 	}
 
@@ -429,7 +429,7 @@ func TestALeavingClientEndsTheGeneration(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	if c := get(t, url); c.Status != "audience_ready" || c.Content != nil || c.ContentVersion != 0 {
+	if c := get(t, url); c.Status != "audience_ready" || c.Content != nil || c.ContentVersion != 1 {
 		t.Errorf("an abandoned generation changed the campaign: %+v", c)
 	}
 }
@@ -454,7 +454,7 @@ func TestApprovalWinsOverARunningGeneration(t *testing.T) {
 	if failed.Type != "failed" || failed.Code != "conflict" || failed.Campaign == nil || failed.Campaign.Status != "sending" || failed.Draft != nil {
 		t.Fatalf("the stream ended with %+v", failed)
 	}
-	if got := get(t, url); got.Content.SMS != "s" || got.ContentVersion != 1 || got.Generating {
+	if got := get(t, url); got.Content.SMS != "s" || got.ContentVersion != 2 || got.Generating {
 		t.Errorf("the approved content changed: %+v", got)
 	}
 }
@@ -472,8 +472,8 @@ func TestSavingEditedCopy(t *testing.T) {
 	fits := "{{first_name}}" + strings.Repeat("a", 144) // 16 + 144 = 160 with the longest name
 
 	// Allowed in audience_ready, which is what lets a failed generation's draft be fixed by hand.
-	request(t, "PUT", url+"/content", put(0, fits, "Konu", "Merhaba"), http.StatusOK, &c)
-	if c.Status != "content_ready" || c.ContentVersion != 1 || c.Content.SMS != fits || c.Lengths.SMS != (content.Length{Length: 160, Limit: 160}) || c.Lengths.EmailSubject != (content.Length{Length: 4, Limit: 80}) {
+	request(t, "PUT", url+"/content", put(1, fits, "Konu", "Merhaba"), http.StatusOK, &c)
+	if c.Status != "content_ready" || c.ContentVersion != 2 || c.Content.SMS != fits || c.Lengths.SMS != (content.Length{Length: 160, Limit: 160}) || c.Lengths.EmailSubject != (content.Length{Length: 4, Limit: 80}) {
 		t.Fatalf("after a save: %+v with lengths %+v", c, c.Lengths)
 	}
 
@@ -494,17 +494,17 @@ func TestSavingEditedCopy(t *testing.T) {
 		}
 		return found
 	}
-	if got := problems(put(1, fits+"a", "Konu", "Merhaba")); !slices.Equal(got, []string{"sms:too_long 161/160"}) {
+	if got := problems(put(2, fits+"a", "Konu", "Merhaba")); !slices.Equal(got, []string{"sms:too_long 161/160"}) {
 		t.Errorf("161 characters: %q", got)
 	}
-	if got, want := problems(put(1, fits+"a", "{{last_name}} {indirim", " ")), []string{"sms:too_long 161/160", "email_subject:unknown_variable", "email_subject:malformed_variable", "email_body:required"}; !slices.Equal(got, want) {
+	if got, want := problems(put(2, fits+"a", "{{last_name}} {indirim", " ")), []string{"sms:too_long 161/160", "email_subject:unknown_variable", "email_subject:malformed_variable", "email_body:required"}; !slices.Equal(got, want) {
 		t.Errorf("every problem together: %q, want %q", got, want)
 	}
 	if got := problems(`{"sms": "s", "email_subject": "s", "email_body": "b"}`); !slices.Equal(got, []string{"content_version:required"}) {
 		t.Errorf("no version: %q", got)
 	}
-	request(t, "PUT", url+"/content", `{"content_version": 1, "sms": "a\u0000b", "email_subject": "s", "email_body": "b"}`, http.StatusBadRequest, nil)
-	if got := get(t, url); got.ContentVersion != 1 || got.Content.SMS != fits {
+	request(t, "PUT", url+"/content", `{"content_version": 2, "sms": "a\u0000b", "email_subject": "s", "email_body": "b"}`, http.StatusBadRequest, nil)
+	if got := get(t, url); got.ContentVersion != 2 || got.Content.SMS != fits {
 		t.Fatalf("a refused save changed the campaign: %+v", got)
 	}
 
@@ -512,9 +512,9 @@ func TestSavingEditedCopy(t *testing.T) {
 	if code := conflictCode(t, "PUT", url+"/content", put(0, "s", "s", "b")); code != "stale_version" {
 		t.Errorf("an old version: %s, want stale_version", code)
 	}
-	request(t, "PUT", url+"/content", put(1, "s", "s", "b"), http.StatusOK, &c)
-	if c.ContentVersion != 2 {
-		t.Errorf("the version is %d after a second save, want 2", c.ContentVersion)
+	request(t, "PUT", url+"/content", put(2, "s", "s", "b"), http.StatusOK, &c)
+	if c.ContentVersion != 3 {
+		t.Errorf("the version is %d after a second save, want 3", c.ContentVersion)
 	}
 
 	// Not in a draft, and not once the campaign is sending.
@@ -524,7 +524,7 @@ func TestSavingEditedCopy(t *testing.T) {
 	request(t, "POST", url+"/approve", ``, http.StatusOK, nil)
 	for _, u := range []string{draftURL, url} {
 		for _, call := range []struct{ method, path, body string }{
-			{"PUT", "/content", put(2, "s", "s", "b")}, {"POST", "/content/check", put(2, "s", "s", "b")}, {"POST", "/content", ``},
+			{"PUT", "/content", put(3, "s", "s", "b")}, {"POST", "/content/check", put(3, "s", "s", "b")}, {"POST", "/content", ``},
 		} {
 			if code := conflictCode(t, call.method, u+call.path, call.body); code != "wrong_status" {
 				t.Errorf("%s %s%s: %s, want wrong_status", call.method, u, call.path, code)
@@ -556,7 +556,7 @@ func TestCheckingCopySavesNothing(t *testing.T) {
 	if string(raw["problems"]) != "[]" {
 		t.Errorf("valid copy has problems %s, want []", raw["problems"])
 	}
-	if c := get(t, url); c.Status != "audience_ready" || c.Content != nil || c.ContentVersion != 0 {
+	if c := get(t, url); c.Status != "audience_ready" || c.Content != nil || c.ContentVersion != 1 {
 		t.Errorf("a check changed the campaign: %+v", c)
 	}
 }
@@ -581,7 +581,7 @@ func TestNobodyReachableRefusesContent(t *testing.T) {
 	copy := `"sms": "s", "email_subject": "s", "email_body": "b"}`
 	for _, url := range []string{noMatch, noConsent} {
 		for _, call := range []struct{ method, path, body string }{
-			{"POST", "/content", ``}, {"PUT", "/content", `{"content_version": 0, ` + copy}, {"POST", "/content/check", `{` + copy},
+			{"POST", "/content", ``}, {"PUT", "/content", `{"content_version": 1, ` + copy}, {"POST", "/content/check", `{` + copy},
 		} {
 			if code := conflictCode(t, call.method, url+call.path, call.body); code != "audience_empty" {
 				t.Errorf("%s %s%s: %s, want audience_empty", call.method, url, call.path, code)

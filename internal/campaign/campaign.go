@@ -31,8 +31,8 @@ type Campaign struct {
 	// Audience is null when Rule is. It is never stored: Get recounts it from the rule.
 	Audience *Audience        `json:"audience"`
 	Content  *content.Content `json:"content"` // null until content is saved
-	// ContentVersion goes up by one on every save and never down, even when the content is
-	// discarded. It is 0 until the first save.
+	// ContentVersion goes up by one on every save and every time the audience is derived,
+	// and never down. It is 0 in a draft.
 	ContentVersion int `json:"content_version"`
 	// Lengths is null when Content is. It was measured when the content was saved, with the
 	// longest first name the audience had then.
@@ -130,11 +130,13 @@ func CanDeriveAudience(status string) bool { return slices.Contains(audienceOpen
 // content written for the old audience. brief is the text the rule was derived from. It is
 // stored in the same statement, so the stored rule always belongs to the stored brief,
 // whichever of two requests finishes last. While a generation runs it is refused: the copy
-// being written is for the audience as it is.
+// being written is for the audience as it is. It moves content_version on, so that an edit
+// which was checked against the audience before this one is refused as stale.
 func DeriveAudience(ctx context.Context, db *pgxpool.Pool, id int64, brief string, rule segment.Rule) error {
 	return transition(ctx, db, `
 		UPDATE campaigns
-		SET rule = $2, brief = $3, content = NULL, lengths = NULL, status = 'audience_ready', updated_at = now()
+		SET rule = $2, brief = $3, content = NULL, lengths = NULL, content_version = content_version + 1,
+		    status = 'audience_ready', updated_at = now()
 		WHERE id = $1 AND status = ANY($4) AND `+free, id, rule, brief, audienceOpen)
 }
 

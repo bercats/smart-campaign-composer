@@ -74,11 +74,12 @@ func sendBatch(ctx context.Context, db *pgxpool.Pool, providerURL string) error 
 func send(ctx context.Context, providerURL string, m message) error {
 	payload := map[string]string{"to": m.Phone, "text": content.Render(m.Content.SMS, m.FirstName)}
 	if m.Channel == "email" {
-		html, err := content.Email(content.Render(m.Content.EmailSubject, m.FirstName), content.Render(m.Content.EmailBody, m.FirstName))
+		subject := content.Render(m.Content.EmailSubject, m.FirstName)
+		html, err := content.Email(subject, content.Render(m.Content.EmailBody, m.FirstName))
 		if err != nil {
 			return err
 		}
-		payload = map[string]string{"to": m.Email, "subject": content.Render(m.Content.EmailSubject, m.FirstName), "html": html}
+		payload = map[string]string{"to": m.Email, "subject": subject, "html": html}
 	}
 	body, _ := json.Marshal(payload)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, providerURL+"/"+m.Channel, bytes.NewReader(body))

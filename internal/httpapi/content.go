@@ -101,10 +101,6 @@ func (s *server) content(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := pathID(r)
-	c, longest, ok := s.forCopy(w, r, id, true, nil)
-	if !ok {
-		return
-	}
 	lease, err := campaign.StartGeneration(r.Context(), s.db, id, contentLease)
 	if err != nil {
 		s.answer(w, r, id, err, func(c campaign.Campaign) string { return contentBlocked(c, true, nil) })
@@ -118,6 +114,12 @@ func (s *server) content(w http.ResponseWriter, r *http.Request) {
 			slog.Error("give back the generation lease", "campaign", id, "err", err)
 		}
 	}()
+	// Read under the lease: while it is held the audience cannot be derived again, so the
+	// brief and the longest name are those the copy is saved beside.
+	c, longest, ok := s.forCopy(w, r, id, false, nil)
+	if !ok {
+		return
+	}
 
 	w.Header().Set("Content-Type", "application/x-ndjson")
 	lines := json.NewEncoder(w)

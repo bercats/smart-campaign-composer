@@ -61,6 +61,16 @@ services:
   mockprovider:
     <<: *go
     command: ["mockprovider"]
+    environment:
+      # How often the provider fails. Empty means the default: see .env.example.
+      MOCK_SEED: ${MOCK_SEED:-}
+      MOCK_THROTTLE_RATE: ${MOCK_THROTTLE_RATE:-}
+      MOCK_ERROR_BEFORE_RATE: ${MOCK_ERROR_BEFORE_RATE:-}
+      MOCK_ERROR_AFTER_RATE: ${MOCK_ERROR_AFTER_RATE:-}
+      MOCK_DROP_RATE: ${MOCK_DROP_RATE:-}
+      MOCK_SLOW_RATE: ${MOCK_SLOW_RATE:-}
+      MOCK_LATENCY: ${MOCK_LATENCY:-}
+      MOCK_INVALID_RATE: ${MOCK_INVALID_RATE:-}
 
   web:
     build: web

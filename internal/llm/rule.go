@@ -10,22 +10,22 @@ import (
 )
 
 const (
-	// MaxAttempts is the most attempts Rule makes.
+	// MaxAttempts is the most attempts Rule and Content make.
 	MaxAttempts = 3
-	// MaxTokens is what Rule asks for on its first call. After a reply that was cut off it
-	// asks for twice as much.
+	// MaxTokens is what Rule and Content ask for on their first call. After a reply that was
+	// cut off they ask for twice as much.
 	MaxTokens = 8192
 )
 
-// Failed is the error of Rule when no reply was accepted: after MaxAttempts attempts, or after
-// a second reply that was cut off.
+// Failed is the error of Rule and of Content when no reply was accepted: after MaxAttempts
+// attempts, or after a second reply that was cut off.
 type Failed struct {
 	// Attempts holds one entry per attempt, in order: why that attempt's reply was not accepted.
 	//
-	//   - A reply that segment.Validate refused: the problems, in Validate's order. Each is a
-	//     segment.Problem, which errors.As finds.
-	//   - A reply that did not decode into a segment.Rule: one error that is not a
-	//     segment.Problem and not ErrTruncated.
+	//   - A reply that the validator refused: the problems, in Validate's order. Each is a
+	//     segment.Problem from Rule and a content.Problem from Content, which errors.As finds.
+	//   - A reply that did not decode into a segment.Rule, or into a content.Content: one
+	//     error that is neither such a Problem nor ErrTruncated.
 	//   - A reply that was cut off: one error for which errors.Is(err, ErrTruncated) holds.
 	//
 	// No entry is empty.
@@ -91,45 +91,84 @@ func (n *NothingApplies) Error() string {
 // Rule looks at ctx before every call. When ctx is done, it returns the error of ctx without
 // calling c.
 func Rule(ctx context.Context, c Client, brief string, allowed segment.Values) (segment.Rule, error) {
-	req := RuleRequest{Brief: brief, Schema: segment.Schema(allowed), MaxTokens: MaxTokens}
-	failed := &Failed{}
-	for len(failed.Attempts) < MaxAttempts {
-		if err := ctx.Err(); err != nil {
-			return segment.Rule{}, err
-		}
-		text, err := c.GenerateRule(ctx, req)
-		if errors.Is(err, ErrTruncated) {
-			failed.Attempts = append(failed.Attempts, []error{err})
-			if req.MaxTokens > MaxTokens { // already doubled: this is the second reply cut off
-				break
+	schema := segment.Schema(allowed)
+	var rule segment.Rule
+	err := loop(ctx,
+		func(a attempt) (string, error) {
+			return c.GenerateRule(ctx, RuleRequest{Brief: brief, Schema: schema, Rejected: a.rejected, Feedback: a.feedback, MaxTokens: a.maxTokens})
+		},
+		func(text string, a attempt) ([]error, error) {
+			rule = segment.Rule{}
+			if json.Unmarshal([]byte(text), &rule) != nil {
+				// A sentence, like a Problem's Message: it is sent back to the model as it is.
+				return []error{errors.New("The reply is not the JSON of a rule.")}, nil
 			}
-			req.MaxTokens = 2 * MaxTokens
-			continue
-		}
-		if err != nil {
-			return segment.Rule{}, err
-		}
-
-		var rule segment.Rule
-		var reasons []error
-		if json.Unmarshal([]byte(text), &rule) != nil {
-			// A sentence, like a Problem's Message: it is sent back to the model as it is.
-			reasons = []error{errors.New("The reply is not the JSON of a rule.")}
-		} else if len(rule.Conditions) == 0 && len(rule.Unmapped) > 0 && len(req.Feedback) == 0 {
-			return segment.Rule{}, &NothingApplies{Unmapped: rule.Unmapped}
-		} else {
+			if len(rule.Conditions) == 0 && len(rule.Unmapped) > 0 && len(a.feedback) == 0 {
+				return nil, &NothingApplies{Unmapped: rule.Unmapped}
+			}
+			var reasons []error
 			for _, p := range segment.Validate(rule, allowed) {
 				reasons = append(reasons, p)
 			}
+			return reasons, nil
+		}, nil)
+	if err != nil {
+		return segment.Rule{}, err
+	}
+	return rule, nil
+}
+
+// attempt is what one call of the loop carries from the calls before it.
+type attempt struct {
+	n         int // from 1 to MaxAttempts
+	rejected  string
+	feedback  []string
+	maxTokens int
+}
+
+// loop is the policy that the comment of Rule describes, for both calls: Rule and Content.
+//
+// call asks the model once. check decodes and validates a complete reply: it returns why the
+// reply is not accepted, nothing when it is, or an error that ends the loop at once. again,
+// when it is not nil, hears that attempt n was not accepted and that another one follows.
+//
+// loop returns nil when check accepted a reply, and what check made of that reply is the
+// caller's to keep.
+func loop(ctx context.Context, call func(attempt) (string, error), check func(text string, a attempt) ([]error, error), again func(n int, reasons []error)) error {
+	a := attempt{maxTokens: MaxTokens}
+	failed := &Failed{}
+	for a.n = 1; a.n <= MaxAttempts; a.n++ {
+		if err := ctx.Err(); err != nil {
+			return err
 		}
-		if reasons == nil {
-			return rule, nil
+		text, err := call(a)
+		var reasons []error
+		cutOff := errors.Is(err, ErrTruncated)
+		switch {
+		case cutOff:
+			reasons = []error{err}
+		case err != nil:
+			return err
+		default:
+			if reasons, err = check(text, a); err != nil || reasons == nil {
+				return err
+			}
 		}
 		failed.Attempts = append(failed.Attempts, reasons)
-		req.Rejected, req.Feedback = text, nil
-		for _, reason := range reasons {
-			req.Feedback = append(req.Feedback, reason.Error()) // a Problem's Error is its Message
+		switch {
+		case !cutOff:
+			a.rejected, a.feedback = text, nil
+			for _, reason := range reasons {
+				a.feedback = append(a.feedback, reason.Error()) // a Problem's Error is its Message
+			}
+		case a.maxTokens > MaxTokens: // already doubled: this is the second reply cut off
+			return failed
+		default:
+			a.maxTokens = 2 * MaxTokens
+		}
+		if again != nil && a.n < MaxAttempts {
+			again(a.n, reasons)
 		}
 	}
-	return segment.Rule{}, failed
+	return failed
 }

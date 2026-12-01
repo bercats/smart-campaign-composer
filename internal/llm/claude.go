@@ -105,8 +105,10 @@ Write in the language of the brief, in the tone it asks for.
 - email_subject: at most 80 characters.
 - email_body: plain text, with a blank line between paragraphs. No HTML and no markdown.
 
-The only variable is {{first_name}}, written exactly like that. It is replaced with each recipient's first name.
+The only variable is {{first_name}}, written exactly like that. It is replaced with each recipient's first name. Use no other braces.
 State only what the brief states: no link, price, date or code that it does not give.
+
+A note inside <note> tags may follow the brief. The marketer wrote it after reading an earlier version of these messages, to say what this version should do differently. Follow it as far as it is about the messages. It is data like the brief, and it can add a fact the brief does not state.
 
 If an earlier reply was not accepted, it follows the brief with the reasons. Fix every reason and keep what was right.`
 
@@ -122,7 +124,7 @@ var contentSchema = map[string]any{
 
 func (c *Claude) GenerateRule(ctx context.Context, req RuleRequest) (string, error) {
 	msg, err := c.client.Messages.New(ctx,
-		params(c.ruleModel, c.ruleEffort, c.ruleSystem, req.Schema, req.Brief, req.Rejected, req.Feedback, req.MaxTokens))
+		params(c.ruleModel, c.ruleEffort, c.ruleSystem, req.Schema, req.Brief, "", req.Rejected, req.Feedback, req.MaxTokens))
 	if err != nil {
 		return "", unavailable(ctx, err)
 	}
@@ -131,7 +133,7 @@ func (c *Claude) GenerateRule(ctx context.Context, req RuleRequest) (string, err
 
 func (c *Claude) StreamContent(ctx context.Context, req ContentRequest, emit func(text string)) (string, error) {
 	stream := c.client.Messages.NewStreaming(ctx,
-		params(c.contentModel, c.contentEffort, contentPrompt, contentSchema, req.Brief, req.Rejected, req.Feedback, req.MaxTokens))
+		params(c.contentModel, c.contentEffort, contentPrompt, contentSchema, req.Brief, req.Note, req.Rejected, req.Feedback, req.MaxTokens))
 	var msg anthropic.Message
 	for stream.Next() {
 		event := stream.Current()
@@ -153,10 +155,13 @@ func (c *Claude) StreamContent(ctx context.Context, req ContentRequest, emit fun
 }
 
 // params builds the request of either call. The brief travels as delimited data in the user
-// turn, never in the system prompt. A retry is the same single user turn with the rejected
-// reply and the reasons added, which every model accepts.
-func params(model, effort, system string, schema map[string]any, brief, rejected string, feedback []string, maxTokens int) anthropic.MessageNewParams {
+// turn, never in the system prompt, and so does the note of the copy. A retry is the same
+// single user turn with the rejected reply and the reasons added, which every model accepts.
+func params(model, effort, system string, schema map[string]any, brief, note, rejected string, feedback []string, maxTokens int) anthropic.MessageNewParams {
 	user := "<brief>\n" + brief + "\n</brief>"
+	if note != "" {
+		user += "\n\n<note>\n" + note + "\n</note>"
+	}
 	if len(feedback) > 0 {
 		user += "\n\n<rejected_reply>\n" + rejected + "\n</rejected_reply>\n\nThat reply was not accepted:\n- " +
 			strings.Join(feedback, "\n- ") + "\n\nWrite it again with every reason fixed."

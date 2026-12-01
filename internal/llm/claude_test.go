@@ -152,6 +152,28 @@ func TestClaudeContentStreams(t *testing.T) {
 	}
 }
 
+// The marketer's note travels as data in the user turn, after the brief, and only when there
+// is one. It never becomes part of the system prompt.
+func TestClaudeContentCarriesTheNote(t *testing.T) {
+	for _, note := range []string{"", "Daha kısa olsun, pazar günü bitiyor"} {
+		claude, requests := replay(t, response{200, "content.sse"})
+		req := llm.ContentRequest{Brief: exampleBrief, Note: note, MaxTokens: llm.MaxTokens}
+		if _, err := claude.StreamContent(context.Background(), req, func(string) {}); err != nil {
+			t.Fatal(err)
+		}
+		request, _ := sent(t, requests)
+		user, _ := json.Marshal(request["messages"])
+		system, _ := json.Marshal(request["system"])
+		tagged, _ := json.Marshal("<note>\n" + note + "\n</note>") // escaped as the messages are
+		if got, want := bytes.Contains(user, tagged[1:len(tagged)-1]), note != ""; got != want {
+			t.Errorf("note %q: in the user turn %v, want %v: %s", note, got, want, user)
+		}
+		if note != "" && bytes.Contains(system, []byte(note)) {
+			t.Errorf("the note is in the system prompt")
+		}
+	}
+}
+
 // A retry puts the rejected reply and the reasons into the request, and the effort from env
 // into output_config.
 func TestClaudeRetryCarriesTheFeedback(t *testing.T) {

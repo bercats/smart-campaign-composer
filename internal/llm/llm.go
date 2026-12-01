@@ -4,7 +4,8 @@
 // and validated it, and only then does the rest of the application see it.
 //
 // A Client is one call to a model. There are three: the Claude adapter, the demo fake for
-// running without an API key, and Scripted for tests. Rule is the validation loop over a Client.
+// running without an API key, and Scripted for tests. Rule and Content are the validation
+// loop over a Client, for the rule and for the copy.
 package llm
 
 import (
@@ -60,6 +61,9 @@ type RuleRequest struct {
 type ContentRequest struct {
 	// Brief is the marketer's brief as written. A Client passes it to the model as data.
 	Brief string
+	// Note is what the marketer asked of this version, such as "Shorter". It is empty when
+	// they asked for nothing. A Client passes it to the model as data, like the brief.
+	Note string
 	// Rejected is the previous reply, which was not accepted. It is empty on a first call.
 	Rejected string
 	// Feedback says why Rejected was not accepted, one sentence per reason.

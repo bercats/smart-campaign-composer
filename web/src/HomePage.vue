@@ -23,8 +23,8 @@ async function submit() {
   error.value = ''
   try {
     const campaign = await createCampaign(brief.value)
-    // If deriving fails, the campaign page offers it again while the campaign is a draft.
-    await deriveAudience(campaign.id).catch(() => {})
+    // If deriving fails, the campaign page says why and offers it again while the campaign is a draft.
+    await deriveAudience(campaign.id).catch((e) => sessionStorage.setItem('deriveError', String(e)))
     location.assign(`/campaigns/${campaign.id}`)
   } catch (e) {
     error.value = String(e)

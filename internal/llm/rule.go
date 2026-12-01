@@ -36,6 +36,18 @@ func (f *Failed) Error() string {
 	return fmt.Sprintf("llm: no reply was accepted in %d attempts", len(f.Attempts))
 }
 
+// NothingApplies is the error of Rule when the model answers that no condition can express
+// what the brief says about the recipients. It is an answer, not a failure: the caller decides
+// what an audience that nothing selects means.
+type NothingApplies struct {
+	// Unmapped quotes those parts of the brief. It is never empty.
+	Unmapped []string
+}
+
+func (n *NothingApplies) Error() string {
+	return fmt.Sprintf("llm: no condition can express %q", n.Unmapped)
+}
+
 // Rule asks c for a rule for the brief until segment.Validate accepts one, and returns that
 // rule.
 //
@@ -69,6 +81,13 @@ func (f *Failed) Error() string {
 //   - ErrUnavailable, and any other error. Retrying a transport failure is the business of
 //     the Client, not of the loop.
 //
+// A reply that decodes into a rule with no condition and at least one Unmapped part is not an
+// attempt either, as long as no invalid reply came before it. It is the model's answer, not a
+// mistake to correct: sent back with "it needs at least one", the model invents a condition
+// the brief never asked for. It ends the loop at once, and Rule returns a *NothingApplies with
+// those parts. After an invalid reply the same rule is invalid too: a model that was told its
+// rule selects nobody quotes whatever gets it past, the whole brief included.
+//
 // Rule looks at ctx before every call. When ctx is done, it returns the error of ctx without
 // calling c.
 func Rule(ctx context.Context, c Client, brief string, allowed segment.Values) (segment.Rule, error) {
@@ -96,6 +115,8 @@ func Rule(ctx context.Context, c Client, brief string, allowed segment.Values) (
 		if json.Unmarshal([]byte(text), &rule) != nil {
 			// A sentence, like a Problem's Message: it is sent back to the model as it is.
 			reasons = []error{errors.New("The reply is not the JSON of a rule.")}
+		} else if len(rule.Conditions) == 0 && len(rule.Unmapped) > 0 && len(req.Feedback) == 0 {
+			return segment.Rule{}, &NothingApplies{Unmapped: rule.Unmapped}
 		} else {
 			for _, p := range segment.Validate(rule, allowed) {
 				reasons = append(reasons, p)

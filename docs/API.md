@@ -149,8 +149,9 @@ A flat list of conditions, all of which must hold, and the parts of the brief th
 
 - `conditions[].text` is the condition as a sentence fragment that completes "People who …". The backend writes it from the same rule the audience query is compiled from. **The UI renders only `text`.**
 - `field`, `op`, `value` and `within_days` are the stored rule. `op` is `eq` or `in` for an attribute and `did` or `did_not` for an event. `value` is a string for `eq`, a list of strings for `in`, and `null` for an event. `within_days` is a number for an event and `null` for an attribute. Item 5 owns this part and can extend it without touching a screen.
-- `unmapped` is a list of quotes from the brief, such as `"premium customers"`. A non-empty list is a warning, never an error: the audience ignores those parts.
+- `unmapped` is a list of quotes from the brief, such as `"premium customers"`. A non-empty list is a warning, never an error: the audience ignores those parts. With no conditions it is the reason nobody matches.
 - A rule holds 1 to 10 conditions. The fields are `city`, `add_to_cart` and `purchase`.
+- A rule with no conditions is how "nothing in the brief can be applied" is stored: Claude found no condition for what the brief says about the recipients, such as a city no user lives in, and quoted those parts in `unmapped`. It matches nobody, never everyone: `audience` holds zeros and an empty `sample`.
 - A `value` must be present in the database: today, the city of at least one user, compared exactly. This is checked when the rule is stored. If the last such user is gone later, the rule matches nobody.
 - `within_days` is 1 to 365. An event counts when it occurred later than the database's `now()` minus that many days. An event exactly that old is outside.
 
@@ -311,7 +312,7 @@ Request: empty, or `{ "brief": "…" }` to replace the brief first.
 
 **On any error nothing is saved.** The campaign keeps its brief, rule, content and status, and the page keeps the edited text in its editor. A failure is not stored either, so after a refresh a draft is simply a draft.
 
-A valid rule that matches nobody is a 200: the campaign is `audience_ready` with zeros in `audience`.
+A valid rule that matches nobody is a 200: the campaign is `audience_ready` with zeros in `audience`. So is a brief of which nothing can be applied, after one call: `rule.conditions` is empty and `rule.unmapped` says which parts no user in the database fits. A brief that names no audience at all is still `rule_invalid`.
 
 Two calls at the same moment each ask Claude, and the one that finishes last wins. There is no lease here, because the call is short and cheap.
 

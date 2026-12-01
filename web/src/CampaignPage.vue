@@ -64,7 +64,12 @@ async function generate() {
 }
 
 // pageshow, not onMounted: it also fires when Back restores this page from the browser's memory.
-addEventListener('pageshow', () => run())
+addEventListener('pageshow', async () => {
+  await run()
+  // The home page comes here even when its derivation failed, and leaves the reason behind.
+  error.value ||= sessionStorage.getItem('deriveError') ?? ''
+  sessionStorage.removeItem('deriveError')
+})
 </script>
 
 <template>
@@ -76,11 +81,16 @@ addEventListener('pageshow', () => run())
     <p>Brief: {{ campaign.brief }}</p>
     <p>Status: {{ status }}</p>
     <template v-if="campaign.rule && campaign.audience">
-      <p>People who:</p>
-      <ul>
-        <li v-for="(condition, i) in campaign.rule.conditions" :key="i">{{ condition.text }}</li>
-      </ul>
-      <p v-if="campaign.rule.unmapped.length">Not used for the audience: {{ campaign.rule.unmapped.join('; ') }}</p>
+      <p v-if="!campaign.rule.conditions.length">
+        No one matches: no user in the database fits {{ campaign.rule.unmapped.map((part) => `"${part}"`).join(', ') }}.
+      </p>
+      <template v-else>
+        <p>People who:</p>
+        <ul>
+          <li v-for="(condition, i) in campaign.rule.conditions" :key="i">{{ condition.text }}</li>
+        </ul>
+        <p v-if="campaign.rule.unmapped.length">Not used for the audience: {{ campaign.rule.unmapped.join('; ') }}</p>
+      </template>
       <p>
         Audience: {{ campaign.audience.matched }} matched. SMS reaches {{ campaign.audience.sms.reachable }} ({{
           campaign.audience.sms.no_consent

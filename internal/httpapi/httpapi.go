@@ -125,6 +125,11 @@ func (s *server) audience(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), ruleDeadline)
 	defer cancel()
 	rule, err := llm.Rule(ctx, s.llm, brief, allowed)
+	if nothing := (*llm.NothingApplies)(nil); errors.As(err, &nothing) {
+		// Not a failure: no user in the database fits what the brief asks for. It is stored as a
+		// rule without conditions, which matches nobody (campaign.Get).
+		rule, err = segment.Rule{Conditions: []segment.Condition{}, Unmapped: nothing.Unmapped}, nil
+	}
 	if err != nil {
 		ruleFailed(w, r, err)
 		return

@@ -556,6 +556,7 @@ Port notes:
 - Mock LLM banner, driven by `/health`.
 - Campaign list with status, and the new-brief form.
 - Audience screen: the rule as readable conditions, counts per channel, sample users, the `unmapped` warning, zero audience, loading and failure.
+  - A rule with no conditions (decision 4, 2026-12-01) is A4 with the `unmapped` parts as the reason nobody matches. The "not applied" warning's sentence, "so the audience ignores it", does not fit there.
 - Item 13's cuts 5, 7 and 8, and its port notes.
 
 **Done when.** These screens match the handoff apart from item 13's cuts, and every state can be reached with the demo-fake scenarios.

@@ -159,7 +159,8 @@ func Validate(r Rule, allowed Values) []Problem {
 func checkSize(r Rule) *Problem {
 	switch n := len(r.Conditions); {
 	case n == 0:
-		return &Problem{Code: NoConditions, Condition: -1, Message: "The rule has no condition. It needs at least one."}
+		// Not "it needs at least one": as feedback, that made the model invent a condition.
+		return &Problem{Code: NoConditions, Condition: -1, Message: "The brief does not say who should receive the campaign."}
 	case n > MaxConditions:
 		return &Problem{Code: TooManyConditions, Condition: -1,
 			Message: fmt.Sprintf("The rule has %d conditions. It can hold at most %d.", n, MaxConditions)}
@@ -363,7 +364,7 @@ func Schema(allowed Values) map[string]any {
 	return object(map[string]any{
 		"conditions": map[string]any{
 			"type":        "array",
-			"description": fmt.Sprintf("1 to %d conditions. A person is in the segment when every one holds.", MaxConditions),
+			"description": fmt.Sprintf("At most %d conditions. A person is in the segment when every one holds.", MaxConditions),
 			"items":       map[string]any{"anyOf": variants},
 		},
 		"unmapped": map[string]any{

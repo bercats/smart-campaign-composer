@@ -90,6 +90,7 @@ How to write the rule:
 - A period such as "the last month" becomes days: a week is 7, a month is 30, a year is 365.
 - Several alternatives for one field are one condition with ` + "`in`" + `. There is no "or" between different fields.
 - When the brief describes the recipients in a way no field can express, do not approximate it with another field. Quote that part in unmapped, in the brief's own words, so the marketer sees that it was not applied. Leave unmapped empty when the conditions cover the brief.
+- When no field can express anything the brief says about the recipients, the rule has no conditions: leave conditions empty and quote those parts in unmapped. Never add a condition the brief does not ask for just to have one. A brief that addresses everyone, or names nobody in particular, has no such part: quote nothing for it.
 
 If an earlier reply was not accepted, it follows the brief with the reasons. Fix every reason and keep what was right.`
 }

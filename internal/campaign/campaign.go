@@ -79,12 +79,16 @@ func Get(ctx context.Context, db *pgxpool.Pool, id int64) (Campaign, error) {
 	if err != nil || rule == nil {
 		return c, err
 	}
-	audience, err := CountAudience(ctx, db, *rule)
-	if err != nil {
-		return Campaign{}, err
+	// A rule without conditions says that no condition can express what the brief asks for.
+	// It matches nobody, and segment.Compile refuses it, so it can never come to mean everyone.
+	audience := Audience{Sample: []Person{}}
+	if len(rule.Conditions) > 0 {
+		if audience, err = CountAudience(ctx, db, *rule); err != nil {
+			return Campaign{}, err
+		}
 	}
 	c.Audience = &audience
-	c.Rule = &Rule{Unmapped: append([]string{}, rule.Unmapped...)} // [] in JSON, never null
+	c.Rule = &Rule{Conditions: []Condition{}, Unmapped: append([]string{}, rule.Unmapped...)} // [] in JSON, never null
 	for _, cond := range rule.Conditions {
 		c.Rule.Conditions = append(c.Rule.Conditions, Condition{Condition: cond, Text: segment.Describe(cond)})
 	}
@@ -116,11 +120,12 @@ var audienceOpen = []string{"draft", "audience_ready", "content_ready"}
 // before it pays for a model call. The UPDATE in DeriveAudience still decides a race.
 func CanDeriveAudience(status string) bool { return slices.Contains(audienceOpen, status) }
 
-// DeriveAudience stores a rule that segment.Validate accepted and moves the campaign to
-// audience_ready. It is allowed again from audience_ready, and from content_ready, where it
-// discards the content written for the old audience. brief is the text the rule was derived
-// from. It is stored in the same statement, so the stored rule always belongs to the stored
-// brief, whichever of two requests finishes last.
+// DeriveAudience stores a rule that segment.Validate accepted, or one without conditions for a
+// brief nothing of which can be applied (see Get), and moves the campaign to audience_ready.
+// It is allowed again from audience_ready, and from content_ready, where it discards the
+// content written for the old audience. brief is the text the rule was derived from. It is
+// stored in the same statement, so the stored rule always belongs to the stored brief,
+// whichever of two requests finishes last.
 func DeriveAudience(ctx context.Context, db *pgxpool.Pool, id int64, brief string, rule segment.Rule) error {
 	return transition(ctx, db, `
 		UPDATE campaigns

@@ -277,6 +277,27 @@ func TestAudienceIsTheModelsValidatedRule(t *testing.T) {
 	}
 }
 
+// A brief whose only audience is a city nobody lives in is not a failure: nobody matches. The
+// model is asked once (a second call would find the script empty and answer 500), and the
+// part it could not apply is stored as the reason.
+func TestAudienceMatchesNobodyWhenNothingInTheBriefApplies(t *testing.T) {
+	model := &llm.Scripted{Replies: []llm.Reply{{Text: `{"conditions":[],"unmapped":["users that live in Elazığ"]}`}}}
+	api := httptest.NewServer(httpapi.New(db.Open(t), model))
+	defer api.Close()
+
+	request(t, "POST", api.URL+"/campaigns", `{"brief": "first"}`, http.StatusCreated, nil)
+	request(t, "POST", api.URL+"/campaigns/1/audience", ``, http.StatusOK, nil)
+	var c campaign.Campaign
+	request(t, "GET", api.URL+"/campaigns/1", ``, http.StatusOK, &c) // read back: the state is stored
+	if c.Status != "audience_ready" || c.Rule == nil || c.Rule.Conditions == nil || len(c.Rule.Conditions) != 0 ||
+		!slices.Equal(c.Rule.Unmapped, []string{"users that live in Elazığ"}) {
+		t.Fatalf("want audience_ready with no conditions and the part quoted, got %+v with rule %+v", c, c.Rule)
+	}
+	if a := c.Audience; a == nil || a.Matched != 0 || a.SMS != (campaign.Reach{}) || a.Email != (campaign.Reach{}) || a.Sample == nil || len(a.Sample) != 0 {
+		t.Fatalf("want an audience of nobody, got %+v", a)
+	}
+}
+
 // Each way the model can fail has its code, and none of them saves anything.
 func TestAudienceAnswersForTheModelsFailures(t *testing.T) {
 	pool := db.Open(t)

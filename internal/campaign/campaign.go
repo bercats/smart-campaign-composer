@@ -152,14 +152,17 @@ func CanWriteContent(status string) bool { return slices.Contains(contentOpen, s
 
 // StartGeneration takes the generation lease for the given time, on the database clock. It
 // returns the lease, which SaveGenerated and EndGeneration need: it is what tells this
-// generation from a later one that took the lease after this one's ran out. ErrConflict means
-// that another generation holds the lease, or that the status does not allow one.
-func StartGeneration(ctx context.Context, db *pgxpool.Pool, id int64, lease time.Duration) (time.Time, error) {
+// generation from a later one that took the lease after this one's ran out. version is the
+// content_version the tab that asks shows, as in SaveContent: a generation replaces the copy,
+// or with a note changes it, so it starts only from the copy that tab has shown. ErrConflict
+// means that another generation holds the lease, that the version is no longer the current
+// one, or that the status does not allow a generation.
+func StartGeneration(ctx context.Context, db *pgxpool.Pool, id int64, version int, lease time.Duration) (time.Time, error) {
 	var until time.Time
 	err := db.QueryRow(ctx, `
 		UPDATE campaigns SET generating_until = now() + make_interval(secs => $2)
-		WHERE id = $1 AND status = ANY($3) AND `+free+`
-		RETURNING generating_until`, id, lease.Seconds(), contentOpen).Scan(&until)
+		WHERE id = $1 AND status = ANY($3) AND content_version = $4 AND `+free+`
+		RETURNING generating_until`, id, lease.Seconds(), contentOpen, version).Scan(&until)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrConflict
 	}

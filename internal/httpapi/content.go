@@ -30,7 +30,7 @@ const (
 // contentBlocked names what stops the copy of c from being written, as a 409 code of
 // docs/API.md, or "" when nothing does. generation says whether a running generation stands
 // in the way: it does for a second generation and for a save, and not for a check. version is
-// the content_version a save carries.
+// the content_version a save or a generation carries.
 func contentBlocked(c campaign.Campaign, generation bool, version *int) string {
 	switch {
 	case !campaign.CanWriteContent(c.Status):
@@ -74,6 +74,17 @@ func contentProblem(p content.Problem) problem {
 	return out
 }
 
+// versionGiven answers 422 for a request that has to carry content_version and does not, and
+// returns false.
+func versionGiven(w http.ResponseWriter, version *int) bool {
+	if version == nil {
+		writeError(w, http.StatusUnprocessableEntity, "validation_failed", "The request needs a change.", []problem{{
+			Field: new("content_version"), Code: "required", Message: "The version of the messages this page shows is missing.",
+		}}, nil)
+	}
+	return version != nil
+}
+
 func contentProblems(found []content.Problem) []problem {
 	problems := []problem{} // [] in JSON, never null
 	for _, p := range found {
@@ -85,12 +96,14 @@ func contentProblems(found []content.Problem) []problem {
 // content has the model write the copy and streams it as newline-delimited JSON, one event
 // of docs/API.md per line. It is a POST because it has a side effect; the client reads the
 // body as a stream. One generation runs per campaign: the lease is taken before the model is
-// asked and given back when the stream ends, however it ends.
+// asked and given back when the stream ends, however it ends. The lease is taken only from the
+// version the request names, so a generation never starts over copy its tab has not shown.
 func (s *server) content(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Note string `json:"note"` // optional: what the marketer asked of this version
+		ContentVersion *int   `json:"content_version"` // the version the tab that asks shows
+		Note           string `json:"note"`            // optional: what the marketer asked of this version
 	}
-	if !readJSON(w, r, &in) {
+	if !readJSON(w, r, &in) || !versionGiven(w, in.ContentVersion) {
 		return
 	}
 	if n := utf8.RuneCountInString(in.Note); n > noteLimit {
@@ -101,9 +114,9 @@ func (s *server) content(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := pathID(r)
-	lease, err := campaign.StartGeneration(r.Context(), s.db, id, contentLease)
+	lease, err := campaign.StartGeneration(r.Context(), s.db, id, *in.ContentVersion, contentLease)
 	if err != nil {
-		s.answer(w, r, id, err, func(c campaign.Campaign) string { return contentBlocked(c, true, nil) })
+		s.answer(w, r, id, err, func(c campaign.Campaign) string { return contentBlocked(c, true, in.ContentVersion) })
 		return
 	}
 	defer func() {
@@ -116,7 +129,7 @@ func (s *server) content(w http.ResponseWriter, r *http.Request) {
 	}()
 	// Read under the lease: while it is held the audience cannot be derived again and no edit
 	// can be saved, so the brief and the longest name are those the copy is saved beside, and
-	// the copy a note is about is the one this generation replaces.
+	// the copy a note is about is the one this generation replaces, in the version the request named.
 	c, longest, ok := s.forCopy(w, r, id, false, nil)
 	if !ok {
 		return
@@ -214,10 +227,7 @@ func (s *server) saveContent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "The request could not be read.", nil, nil)
 		return
 	}
-	if in.ContentVersion == nil {
-		writeError(w, http.StatusUnprocessableEntity, "validation_failed", "The request needs a change.", []problem{{
-			Field: new("content_version"), Code: "required", Message: "The version of the messages that was edited is missing.",
-		}}, nil)
+	if !versionGiven(w, in.ContentVersion) {
 		return
 	}
 	id := pathID(r)

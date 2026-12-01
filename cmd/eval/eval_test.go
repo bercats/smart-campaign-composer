@@ -52,6 +52,8 @@ func TestGoldenIsSound(t *testing.T) {
 			if problems := content.Validate(*c.Current, longestFirstName); len(problems) > 0 {
 				t.Errorf("%s: the copy before the note is not valid: %v", id, problems)
 			}
+			// A field name the copy does not have panics here, and not in the middle of a paid run.
+			noteHeld(*c.Content, *c.Current, *c.Current)
 			for name, parts := range c.Content.Keep {
 				for _, part := range parts {
 					if !strings.Contains(field(*c.Current, name), part) {

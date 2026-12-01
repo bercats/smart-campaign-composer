@@ -163,6 +163,8 @@ func TestClaudeContentDefaults(t *testing.T) {
 		{map[string]string{}, "claude-sonnet-5-5", "low"},
 		{map[string]string{"ANTHROPIC_EFFORT_CONTENT": "high"}, "claude-sonnet-5-5", "high"},
 		{map[string]string{"ANTHROPIC_MODEL_CONTENT": "claude-haiku-5-5"}, "claude-haiku-5-5", nil},
+		// The default model named through env counts as named: cmd/eval measures its own effort so.
+		{map[string]string{"ANTHROPIC_MODEL_CONTENT": "claude-sonnet-5-5"}, "claude-sonnet-5-5", nil},
 		{map[string]string{"ANTHROPIC_MODEL_CONTENT": "claude-haiku-5-5", "ANTHROPIC_EFFORT_CONTENT": "medium"}, "claude-haiku-5-5", "medium"},
 	} {
 		requests := make(chan []byte, 1)

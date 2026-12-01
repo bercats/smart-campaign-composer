@@ -97,9 +97,28 @@ func main() {
 	if err := json.Unmarshal(golden, &cases); err != nil {
 		log.Fatal("golden.json: ", err)
 	}
+	// What a flag can get wrong is found here, before the first paid call.
+	for _, model := range strings.Split(*models, ",") {
+		if _, ok := prices[model]; !ok {
+			log.Fatalf("-models: no list price for %q: add it to prices", model)
+		}
+	}
+	for _, call := range strings.Split(*calls, ",") {
+		if call != "rule" && call != "copy" {
+			log.Fatalf("-calls: %q is neither rule nor copy", call)
+		}
+	}
 	if *only != "" {
 		ids := strings.Split(*only, ",")
+		for _, id := range ids {
+			if !slices.ContainsFunc(cases, func(c testCase) bool { return c.ID == id }) {
+				log.Fatalf("-cases: golden.json has no case %q", id)
+			}
+		}
 		cases = slices.DeleteFunc(cases, func(c testCase) bool { return !slices.Contains(ids, c.ID) })
+	}
+	if err := os.MkdirAll(*out, 0o755); err != nil {
+		log.Fatal("-out: ", err)
 	}
 
 	var (
@@ -111,9 +130,6 @@ func main() {
 		slots   = make(chan struct{}, *parallel)
 	)
 	for _, model := range strings.Split(*models, ",") {
-		if _, ok := prices[model]; !ok {
-			log.Fatalf("no list price for %s: add it to prices", model)
-		}
 		for _, c := range cases {
 			for _, call := range strings.Split(*calls, ",") {
 				if call == "rule" && c.Rule == nil || call == "copy" && c.Content == nil {
@@ -154,6 +170,8 @@ func main() {
 	slices.SortFunc(trials, func(a, b trial) int {
 		return strings.Compare(fmt.Sprint(a.Call, a.Model, a.Case, a.Repeat), fmt.Sprint(b.Call, b.Model, b.Case, b.Repeat))
 	})
+	// shortcut: the results are written once, here, so a run that is killed keeps nothing. Write
+	// a line as each trial ends when a run costs more than the few dollars these do.
 	var lines, sideBySide bytes.Buffer
 	enc := json.NewEncoder(&lines)
 	enc.SetEscapeHTML(false) // the copy is read by a person

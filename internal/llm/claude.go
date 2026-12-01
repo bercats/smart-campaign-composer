@@ -56,6 +56,8 @@ func NewClaude(getenv func(string) string, opts ...option.RequestOption) *Claude
 		contentEffort: getenv("ANTHROPIC_EFFORT_CONTENT"),
 		ruleSystem:    rulePrompt(),
 	}
+	// Whether env names a model, not which: the eval names the default model too and has to get
+	// that model's own effort when it sets none.
 	if getenv("ANTHROPIC_MODEL_CONTENT") == "" && c.contentEffort == "" {
 		c.contentEffort = defaultContentEffort
 	}

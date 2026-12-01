@@ -295,6 +295,7 @@ Opus 5.5 is not a candidate. It was one until 2026-12-01 and was taken out befor
 - **The rule call: Haiku 5.5 at its own effort.** Three repeats were not enough for the human to set a default on. The rule became: ten repeats of every case with the new prompt, and Haiku 5.5 only if no case fails more than once in ten. Both models passed 160 of 160. Haiku 5.5 costs $0.0005 a call against $0.0081. On a brief that gives a rule its median is 2.0 s against 1.6 s (p95 2.5 s against 2.4 s), and on a brief that is refused after three replies 4.6 s against 7.3 s. At `low` effort Haiku 5.5 took the garbage brief for an audience in 3 of 3, so its own effort stays.
 - **A default effort belongs to its default model.** With another model from env no effort is sent unless env sets one, so the reason for sending no `thinking` field holds for effort too: `TestClaudeContentDefaults` in `internal/llm/claude_test.go`.
 - **Tone** is the marketer's to read, side by side in `docs/evals/default-copy.md`. It is not read yet, and it cannot change the model: only one is eligible.
+- **Commits:** `3de7d0f` has the harness, the first results and the copy call's default. `4d3154a` has the prompt's sentence, the ten repeats and the rule call's default.
 
 ## 9. Limits, character counting, personalization
 

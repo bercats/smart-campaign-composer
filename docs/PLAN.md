@@ -25,7 +25,7 @@ Due on the night of Fri 4 Dec 2026 (case shared 27 Nov, 7 days). That is the off
 | 4 | Verification rails: spec-test lock, hook, CI | no | S | done |
 | 5 | Segment rule and audience | yes | M | done |
 | 6 | LLM layer and validation loop | yes | L | done |
-| 7 | Content: validator, generation, editing | yes | L | in progress |
+| 7 | Content: validator, generation, editing | yes | L | done |
 | 8 | Evals and model defaults | no | M | todo |
 | 9 | Approval and materialization | yes | M | todo |
 | 10 | Mock provider | no | M | todo |
@@ -350,6 +350,15 @@ Record the findings in `DECISIONS.md` entry 2.
 - Saving 161 characters is rejected by the server.
 - The spec tests are green.
 
+**Outcome.** Built as listed. The evidence is in `DECISIONS.md` entries 2, 4, 9 and 15 and rows 27, 31 and 33. Decided while building, each written into `docs/API.md`:
+
+- A variable in the subject is allowed, and it counts towards the 80.
+- Any brace that is part of no variable is `malformed_variable`, and `{{ first_name }}` with its spaces is an unknown variable.
+- A line break in the subject is not refused (see "Deferred and out of scope").
+- `content_version` also goes up when the audience is derived, so an edit checked against the old audience is stale.
+- A generation gives up after 2 minutes and its lease lasts 2 minutes 15 seconds.
+- A regeneration gives Claude the brief and the note, not the current messages.
+
 ### 8. Evals and model defaults
 
 **Goal.** Choose the default model for each call on evidence, and show that the prompts work on more than one brief.
@@ -410,6 +419,8 @@ Needs an API key. Never part of `make test`. Use the eval guide in the `claude-a
 - Approval after completion is a no-op 200.
 - A user matched through several events gets one row per channel.
 
+**From item 7.** `content_version` goes up on every save and every time the audience is derived. Approve carries it, and the campaign's `lengths` are those of the saved content. A generation that is still running when approval lands saves nothing (`campaign.SaveGenerated` checks the status), so approval needs no look at the lease.
+
 **From item 5.** Until this item, approval queues every user while `audience` shows the rule's count. `campaign.CountAudience` and `segment.Compile` are what materialization builds on. If a spec file goes into `internal/campaign`, tell the spec-writer that the locked `audience_spec_test.go` there already declares `days30`, `inIstanbul`, `cartIn30`, `noCartIn30`, `purchaseIn30`, `noPurchaseIn30`, `ruleBrief`, `ruleIstanbul`, `ruleOnlyCan`, `ruleOnlyZeynep`, `ruleNoPurchase` and `ruleNobody`.
 
 **Done when.** The spec tests are green, and a double click on the bare page is harmless.
@@ -432,6 +443,7 @@ Needs an API key. Never part of `make test`. Use the eval guide in the `claude-a
 - `GET /stats`: delivered, suppressed duplicates, peak per second per channel.
 - `POST /reset` for tests.
 - Exposed as an `http.Handler`, so tests mount it in process.
+- From item 7: the worker posts `{to, text}` to `/sms` and `{to, subject, html}` to `/email`, both already rendered for the recipient.
 
 **Tests (ordinary).** Each failure mode, dedupe by key, rate enforcement, stats.
 
@@ -454,7 +466,7 @@ Needs an API key. Never part of `make test`. Use the eval guide in the `claude-a
 - Send:
   1. Load the user.
   2. Re-check consent; without it the row becomes `skipped`.
-  3. Render, and re-assert the length; if it fails the row becomes `failed`.
+  3. Render, and re-assert the length; if it fails the row becomes `failed`. From item 7: `content.Render` and `content.Email` are what the preview uses, and `content.Measure` with the recipient's own first name is the length to assert. The skeleton's `sender.send` already renders and does not assert.
   4. Wait on the channel limiter.
   5. POST with `Idempotency-Key` set to the message id and a client timeout (start with 5 s).
 - Finalize is fenced by `attempts`. A retry writes `next_attempt_at = now() + delay`.
@@ -574,7 +586,7 @@ Port notes:
   - edit mode, saved through the server
   - regenerate with a note
 - SMS preview with the counter taken from the server's numbers.
-- Backend: the handoff's email layout replaces the placeholder `html/template`, with placeholders for the subject and the paragraphs.
+- Backend: the handoff's email layout replaces the placeholder `html/template`, with placeholders for the subject and the paragraphs. From item 7: the file is `internal/content/email.html`, and `content.Email` hands it `.Subject` and `.Paragraphs`, each paragraph as its lines. Keep the handoff's `<!--[if mso]>` wrapper: it is what holds the width in Outlook.
 - Email preview: the server-rendered layout in a sandboxed iframe, with a mobile and desktop width toggle.
 - Item 13's cuts 1 to 5 and 7, and its port notes on the email window and the paced reveal.
 
@@ -655,4 +667,7 @@ Sessions add to this list. Item 18 copies it into the README.
 - Testing the email layout in real mail clients. The provider is a mock, and the layout was checked in a browser at 320 and 600 wide.
 - A second model as a fallback when Claude declines a brief. A refusal is shown to the marketer and is not retried.
 - Recordings of a real refusal and a real 429 for the wire tests. Both bodies are written by hand in the API's shape.
+- A line break in the email subject is not refused. The mock provider takes the subject as a JSON field, so nothing can be injected. A sender that writes raw SMTP headers would have to encode or refuse it.
+- Giving Claude the current messages when the marketer asks for changes. A regeneration sends the brief and the note, so "shorter" means short, not shorter than before.
+- A keep-alive in the content stream. nginx waits 150 seconds for the next byte, which covers the 2 minutes a generation may take.
 - Prompt caching. It is not set up: the rule request is about 1,600 input tokens, and whether that is enough to be cached was not measured.

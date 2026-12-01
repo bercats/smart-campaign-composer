@@ -4,6 +4,7 @@ package campaign
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -19,6 +20,11 @@ var (
 	ErrNotFound = errors.New("campaign not found")
 	// ErrConflict means the campaign is not in the status the action needs.
 	ErrConflict = errors.New("campaign is in the wrong status for this action")
+	// ErrAudienceEmpty means an approval would have queued no message to send. It is an
+	// ErrConflict: errors.Is(ErrAudienceEmpty, ErrConflict) holds.
+	ErrAudienceEmpty = fmt.Errorf("%w: nobody can receive it", ErrConflict)
+	// ErrNotImplemented is what a stub returns until its work item is built.
+	ErrNotImplemented = errors.New("not implemented")
 )
 
 type Campaign struct {
@@ -28,7 +34,11 @@ type Campaign struct {
 	// Generating is true while a content generation holds the lease.
 	Generating bool  `json:"generating"`
 	Rule       *Rule `json:"rule"` // null until an audience is derived
-	// Audience is null when Rule is. It is never stored: Get recounts it from the rule.
+	// Audience is null when Rule is. Until approval it is never stored: Get recounts it from
+	// the rule. From approval on Get reads it from the campaign's messages, so it no longer
+	// moves with the users: Matched is the people who have messages, a channel's NoConsent its
+	// skipped messages and Reachable the others, and Sample the five recipients with the lowest
+	// ids, each with the consent their messages were queued with.
 	Audience *Audience        `json:"audience"`
 	Content  *content.Content `json:"content"` // null until content is saved
 	// ContentVersion goes up by one on every save and every time the audience is derived,
@@ -38,6 +48,9 @@ type Campaign struct {
 	// longest first name the audience had then.
 	Lengths   *content.Lengths `json:"lengths"`
 	CreatedAt time.Time        `json:"created_at"`
+	// ApprovedAt is when sending started, on the database clock. It is null until the campaign
+	// is approved and never changes afterwards.
+	ApprovedAt *time.Time `json:"approved_at"`
 }
 
 // Rule is a stored rule as the API shows it.
@@ -74,9 +87,9 @@ func Get(ctx context.Context, db *pgxpool.Pool, id int64) (Campaign, error) {
 	var c Campaign
 	var rule *segment.Rule
 	err := db.QueryRow(ctx, `
-		SELECT id, brief, status, NOT `+free+`, rule, content, content_version, lengths, created_at
+		SELECT id, brief, status, NOT `+free+`, rule, content, content_version, lengths, created_at, approved_at
 		FROM campaigns WHERE id = $1`, id).
-		Scan(&c.ID, &c.Brief, &c.Status, &c.Generating, &rule, &c.Content, &c.ContentVersion, &c.Lengths, &c.CreatedAt)
+		Scan(&c.ID, &c.Brief, &c.Status, &c.Generating, &rule, &c.Content, &c.ContentVersion, &c.Lengths, &c.CreatedAt, &c.ApprovedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Campaign{}, ErrNotFound
 	}
@@ -198,21 +211,41 @@ func SaveContent(ctx context.Context, db *pgxpool.Pool, id int64, version int, c
 	return transition(ctx, db, saveContent+`content_version = $5 AND `+free, id, c, lengths, contentOpen, version)
 }
 
-// Approve moves content_ready to sending and queues one message per user and channel.
-// Both happen in one transaction, so a campaign is never sending without its messages.
-// shortcut: queues every user, not the rule's audience, and ignores consent; item 9 materializes from the compiled rule.
-func Approve(ctx context.Context, db *pgxpool.Pool, id int64) error {
-	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		err := transition(ctx, tx, `UPDATE campaigns SET status = 'sending', updated_at = now() WHERE id = $1 AND status = 'content_ready'`, id)
-		if err != nil {
-			return err
-		}
-		_, err = tx.Exec(ctx, `
-			INSERT INTO messages (campaign_id, user_id, channel)
-			SELECT $1, u.id, c.channel
-			FROM users u CROSS JOIN (VALUES ('sms'), ('email')) AS c (channel)`, id)
-		return err
-	})
+// Approve moves a content_ready campaign to sending and inserts its messages, in one
+// transaction: a campaign is never sending without its messages, and never has messages
+// without being sending. version is the content_version of the copy the marketer saw.
+//
+// The messages are one row per channel, sms and email, for every user the campaign's rule
+// matches when Approve runs: pending for a user who consented to that channel, skipped for
+// one who did not. A user is matched once, however many of their events fit the rule. Consent
+// is read from users by the statement that inserts, never from the rule.
+//
+// Approve is idempotent. It returns nil when the campaign is sending or completed and was
+// approved with this version, whether this call did that or an earlier one. A repeat changes
+// nothing: no message is added or touched, and ApprovedAt stays. Of any number of concurrent
+// calls with the same version one makes the transition, and all of them return nil.
+//
+// ErrConflict means nothing changed: the campaign is a draft, audience_ready or cancelled,
+// its content_version is not version (before the approval or after it), or it does not
+// exist. ErrAudienceEmpty, which is an ErrConflict, means no pending message would have been
+// inserted: the rule matches nobody now, or nobody it matches consented to a channel. The
+// transaction is then rolled back as a whole: the campaign stays content_ready and has no
+// message, not even a skipped one.
+//
+// A running generation is not waited for. It finds the status changed and saves nothing
+// (SaveGenerated).
+func Approve(ctx context.Context, db *pgxpool.Pool, id int64, version int) error {
+	return ErrNotImplemented
+}
+
+// Cancel moves a draft, audience_ready or content_ready campaign to cancelled, with one
+// conditional UPDATE, and leaves its rule and content as they are. It returns nil when the
+// campaign is cancelled, whether this call did that or an earlier one. ErrConflict means
+// nothing changed: the campaign is sending or completed, or it does not exist. Of a Cancel
+// and an Approve that run at the same time exactly one wins, and the other returns
+// ErrConflict.
+func Cancel(ctx context.Context, db *pgxpool.Pool, id int64) error {
+	return ErrNotImplemented
 }
 
 // Counts returns the campaign's message totals as counts[channel][status].

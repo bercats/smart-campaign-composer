@@ -42,6 +42,7 @@ func New(db *pgxpool.Pool, client llm.Client) http.Handler {
 	mux.HandleFunc("POST /campaigns/{id}/content/check", s.checkContent)
 	mux.HandleFunc("GET /campaigns/{id}/email-preview", s.emailPreview)
 	mux.HandleFunc("POST /campaigns/{id}/approve", s.approve)
+	mux.HandleFunc("POST /campaigns/{id}/cancel", s.cancel)
 	mux.HandleFunc("GET /campaigns/{id}/events", s.events)
 	return mux
 }
@@ -199,8 +200,19 @@ func problemsOf(reasons []error) []problem {
 }
 
 func (s *server) approve(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		ContentVersion *int `json:"content_version"`
+	}
+	if !readJSON(w, r, &in) || !versionGiven(w, in.ContentVersion) {
+		return
+	}
 	id := pathID(r)
-	s.answer(w, r, id, campaign.Approve(r.Context(), s.db, id), nil)
+	s.answer(w, r, id, campaign.Approve(r.Context(), s.db, id, *in.ContentVersion), nil)
+}
+
+func (s *server) cancel(w http.ResponseWriter, r *http.Request) {
+	id := pathID(r)
+	s.answer(w, r, id, campaign.Cancel(r.Context(), s.db, id), nil)
 }
 
 // answer finishes a change with the campaign as it is afterwards: 200 when the change

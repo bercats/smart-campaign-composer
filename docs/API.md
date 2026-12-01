@@ -48,7 +48,7 @@ The shapes on which the frontend and the backend meet. A change to a request, re
 
 | `code` | Status | When |
 |---|---|---|
-| `bad_request` | 400 | Malformed JSON, body too large, or a brief that holds a NUL character. |
+| `bad_request` | 400 | Malformed JSON, body too large, or a brief or a saved text that holds a NUL character. |
 | `not_found` | 404 | No such campaign, or no content to preview. |
 | `wrong_status` | 409 | The action is not allowed in the campaign's status. See the [state table](#state-table). |
 | `stale_version` | 409 | `content_version` is not the current one. |
@@ -81,9 +81,9 @@ One broken rule. Every problem is reported together, never only the first.
 | `code` | Fields | Meaning |
 |---|---|---|
 | `required` | any | Missing or empty. |
-| `too_long` | `brief` (2,000), `note` (500), `sms` (160), `email_subject` (80) | Over the limit. For `sms` and `email_subject` the length is counted after substituting the longest first name in the audience. |
-| `unknown_variable` | content fields | A `{{variable}}` that is not on the whitelist. The whitelist is `{{first_name}}`; a new variable is a change to this contract. |
-| `malformed_variable` | content fields | Unbalanced or broken braces. |
+| `too_long` | `brief` (2,000), `note` (500), `sms` (160), `email_subject` (80) | Over the limit. For `sms` and `email_subject` the length is counted after substituting the longest first name in the audience: the name with the most code points among the people the rule matches, with or without consent. |
+| `unknown_variable` | content fields | A `{{variable}}` that is not on the whitelist. The whitelist is `{{first_name}}`, written exactly like that; a new variable is a change to this contract. A variable is two opening braces, text without a brace, and two closing braces, so `{{last_name}}`, `{{ first_name }}` and `{{.Foo}}` are unknown variables. One problem for each different one in a field. |
+| `malformed_variable` | content fields | A brace that is part of no variable: `{first_name}`, `{{first_name}`, a lone `{`. One problem per field. |
 | `truncated` | `null` | Claude's reply was cut off before it was complete. |
 | `invalid_reply` | `null` | Claude's reply was not the JSON that was asked for. Structured outputs rule this out for a complete reply, so it is a safeguard. |
 | `unknown_field`, `operator_not_allowed`, `wrong_value_type`, `value_not_allowed`, `days_out_of_range`, `no_conditions`, `too_many_conditions` | `null` | The rule Claude produced was rejected. Item 5 owns these codes. The UI shows only `message`. |
@@ -240,7 +240,8 @@ The page shows the step the status dictates. One exception lives in the tab that
 One content generation runs per campaign at a time.
 
 - `POST /campaigns/{id}/content` takes the lease with a conditional UPDATE on the database clock before it streams.
-- The lease is released when the stream ends: validated, failed, or the client disconnected. After a crash it expires on its own.
+- The lease is released when the stream ends: validated, failed, or the client disconnected. After a crash it expires on its own, 2 minutes and 15 seconds after it was taken: a generation gives up after 2 minutes, so one that is still running always holds its lease.
+- The lease is also what a generation saves with. One whose lease ran out and was taken by another saves nothing.
 - `generating` is `true` while a lease is live.
 - **While it is live, deriving the audience, starting another generation, and saving content answer 409 `generating`.**
 - **Approve and cancel are not blocked.** If one of them wins, the running generation finds the status changed, saves nothing, and ends its stream with `failed` and code `conflict`.
@@ -333,7 +334,7 @@ Once the stream starts the status is **200**, and a failure arrives as an event.
 |---|---|---|
 | `attempt` | `attempt`, `max_attempts` | An attempt begins. The page clears its three drafts. `max_attempts` is 3. |
 | `delta` | `field`, `text` | Append `text` to the draft of `field` (`sms`, `email_subject` or `email_body`). |
-| `invalid` | `attempt`, `problems` | The attempt's complete text failed validation. Another `attempt` follows. |
+| `invalid` | `attempt`, `problems` | The attempt's complete text failed validation, or the reply was cut off (`truncated`). Another `attempt` follows. |
 | `validated` | `campaign` | Final. The content is saved and the campaign is `content_ready`. |
 | `failed` | `code`, `message`, `problems`, `draft`, `campaign` | Final. Nothing was saved. |
 
@@ -356,9 +357,9 @@ Once the stream starts the status is **200**, and a failure arrives as an event.
 
 | `code` | Meaning | `problems` | `draft` |
 |---|---|---|---|
-| `invalid_output` | Three attempts failed validation, or the reply was truncated twice. | the last attempt's | the last attempt's three texts |
+| `invalid_output` | Three attempts failed validation, or the reply was truncated twice. | the last attempt's | the last attempt's three texts, as far as they arrived |
 | `llm_refused` | Claude declined. | empty | `null` |
-| `llm_unavailable` | Claude could not be reached. | empty | `null` |
+| `llm_unavailable` | Claude could not be reached, or the generation took longer than two minutes, all attempts included. | empty | `null` |
 | `conflict` | The campaign was approved or cancelled while this ran. `campaign` holds the current state. | empty | `null` |
 | `internal` | Anything else. | empty | `null` |
 
@@ -383,6 +384,8 @@ Saves edited texts.
 Request: `{ "content_version": 3, "sms": "…", "email_subject": "…", "email_body": "…" }`
 
 - **200** with the campaign: `status: "content_ready"`, `content_version` one higher, new `lengths`.
+- **400** `bad_request` when a text holds a NUL character.
+- **422** `validation_failed`: `content_version` is `required`.
 - **422** `validation_failed` with every problem. **Nothing is saved**, so stored content is always valid.
 - **409** `stale_version`, `wrong_status` (allowed in `audience_ready` and `content_ready`), `generating`, or `audience_empty`.
 
@@ -395,7 +398,7 @@ On `stale_version` the page keeps the marketer's text, adopts the new version nu
 - **200** `text/html; charset=utf-8`: the saved subject and body in the email layout, rendered for `audience.sample[0]`. It is byte for byte what the worker sends to that person.
 - **404** `not_found` when the campaign does not exist or has no content.
 
-The page loads it as the `src` of an `<iframe sandbox>`. The HTML contains no script. The phone and desktop widths are the iframe's width, 320 or 600 pixels. Inside the preview the sample name is plain text like the rest: the page can mark it only in text it renders itself.
+The page loads it as the `src` of an `<iframe sandbox>`. The HTML contains no script, and the answer carries `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'`, so it runs none even when it is opened outside the iframe. The phone and desktop widths are the iframe's width, 320 or 600 pixels. Inside the preview the sample name is plain text like the rest: the page can mark it only in text it renders itself.
 
 ### POST /campaigns/{id}/approve
 
@@ -436,19 +439,16 @@ The skeleton (item 1) predates this contract. Each difference is applied by the 
 
 | Area | Skeleton today | Contract | Applied by |
 |---|---|---|---|
-| Campaign | `id`, `brief`, `status`, `rule`, `audience`, `content`, `created_at` | `content_version`, `lengths`, `generating` | 7 |
-| | | `approved_at`; `audience` read from messages after approval | 9 |
+| Campaign | `id`, `brief`, `status`, `generating`, `rule`, `audience`, `content`, `content_version`, `lengths`, `created_at` | `approved_at`; `audience` read from messages after approval | 9 |
 | | | `completed_at` | 11 |
 | | | `delivery` | 12 |
 | List | Summaries, newest 50, without `delivery` | The delivery totals | 12 |
-| Derive audience | No lease | 409 `generating` | 7 |
-| Generate content | `delta` and `failed` events; `audience_ready` only; no lease | The five events; `note`; the lease; `content_ready` too; `audience_empty` | 7 |
-| Check, save, email preview | Missing | As above. The real layout replaces the placeholder in item 15 | 7 |
+| Email preview | A placeholder layout | The layout of the design handoff | 15 |
+| Sending | The worker renders each message for its recipient and sends the email as that HTML. It does not assert the length again | A message that is too long for its recipient fails as `too_long` | 11 |
 | Approve | No body. Queues every user on both channels, whatever the rule and the consent | `content_version`; `audience_empty`; the rule's audience, with `skipped` rows by consent | 9 |
 | Cancel | Missing | As above | 9 |
 | Events | `{status, counts}`; never closes | `{status, completed_at, delivery}`; closes after sending | 12 |
 | Health | `{status, llm, scenarios}`, always 200 | 503 without the database | 12 |
-| Schema | | `generating_until` | 7 |
-| | | `approved_at` | 9 |
+| Schema | | `approved_at` | 9 |
 | | | `completed_at`; `last_error` holds a failure reason code for failed rows | 11 |
 | `web/src/api.ts` | Types follow the Go structs | Types written from this file | 14 |

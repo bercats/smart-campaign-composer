@@ -2,6 +2,7 @@ package campaign
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
@@ -47,12 +48,7 @@ func CountAudience(ctx context.Context, db *pgxpool.Pool, rule segment.Rule) (Au
 		return Audience{}, err
 	}
 	var a Audience
-	// Read only, so a rule can change nothing even if the compiler were wrong. Repeatable read,
-	// so the counts and the sample are taken from one snapshot.
-	err = pgx.BeginTxFunc(ctx, db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SET LOCAL statement_timeout = 5000`); err != nil { // milliseconds
-			return err
-		}
+	err = readOnly(ctx, db, func(tx pgx.Tx) error {
 		// The compiled query returns each matching id once, and users is read once per id, so a
 		// user with many events is counted once.
 		var sms, email int64
@@ -72,6 +68,44 @@ func CountAudience(ctx context.Context, db *pgxpool.Pool, rule segment.Rule) (Au
 		return err
 	})
 	return a, err
+}
+
+// readOnly is where a compiled rule runs. Read only, so a rule can change nothing even if the
+// compiler were wrong. Repeatable read, so everything fn reads is one snapshot.
+func readOnly(ctx context.Context, db *pgxpool.Pool, fn func(tx pgx.Tx) error) error {
+	return pgx.BeginTxFunc(ctx, db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SET LOCAL statement_timeout = 5000`); err != nil { // milliseconds
+			return err
+		}
+		return fn(tx)
+	})
+}
+
+// LongestFirstName returns the first name with the most code points among the users the
+// campaign's rule matches now, with or without consent. It is what content.Validate measures
+// with, so that the copy fits everyone. The campaign has to have a rule with a condition.
+func LongestFirstName(ctx context.Context, db *pgxpool.Pool, id int64) (string, error) {
+	var rule segment.Rule
+	if err := db.QueryRow(ctx, `SELECT rule FROM campaigns WHERE id = $1`, id).Scan(&rule); err != nil {
+		return "", err
+	}
+	matching, args, err := segment.Compile(rule)
+	if err != nil {
+		return "", err
+	}
+	var name string
+	err = readOnly(ctx, db, func(tx pgx.Tx) error {
+		// char_length counts code points, as content.Measure does. The name breaks a tie, so the
+		// answer is the same on every call.
+		err := tx.QueryRow(ctx, `
+			SELECT first_name FROM users WHERE id IN (`+matching+`)
+			ORDER BY char_length(first_name) DESC, first_name LIMIT 1`, args...).Scan(&name)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil // nobody matches: no name
+		}
+		return err
+	})
+	return name, err
 }
 
 // AllowedValues loads what segment.Validate checks values against: for each Attribute field

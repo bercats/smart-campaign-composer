@@ -28,12 +28,16 @@ CREATE TABLE campaigns (
                     CHECK (status IN ('draft', 'audience_ready', 'content_ready', 'sending', 'completed', 'cancelled')),
     rule            jsonb,
     content         jsonb, -- one variant: sms, email_subject, email_body
-    content_version integer NOT NULL DEFAULT 0,
+    lengths         jsonb, -- the limited texts' lengths with the longest first name, measured when the content was saved
+    content_version integer NOT NULL DEFAULT 0, -- goes up on every save and never down
+    -- The generation lease: while this is in the future, one content generation is running. Database clock.
+    generating_until timestamptz,
     created_at      timestamptz NOT NULL DEFAULT now(),
     updated_at      timestamptz NOT NULL DEFAULT now(),
     -- Past draft a campaign has an audience, and past audience_ready it has content. Cancelled keeps whatever it had.
     CHECK (status IN ('draft', 'cancelled') OR rule IS NOT NULL),
-    CHECK (status IN ('draft', 'audience_ready', 'cancelled') OR content IS NOT NULL)
+    CHECK (status IN ('draft', 'audience_ready', 'cancelled') OR content IS NOT NULL),
+    CHECK ((content IS NULL) = (lengths IS NULL))
 );
 
 -- The send queue: one row per (campaign, user, channel) is both the job and its delivery status.

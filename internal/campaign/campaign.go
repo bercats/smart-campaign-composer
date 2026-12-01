@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/bercats/smart-campaign-composer/internal/content"
 	"github.com/bercats/smart-campaign-composer/internal/segment"
 )
 
@@ -20,22 +21,23 @@ var (
 	ErrConflict = errors.New("campaign is in the wrong status for this action")
 )
 
-// Content is the copy for both channels. EmailBody is plain text, paragraphs separated by blank lines.
-type Content struct {
-	SMS          string `json:"sms"`
-	EmailSubject string `json:"email_subject"`
-	EmailBody    string `json:"email_body"`
-}
-
 type Campaign struct {
 	ID     int64  `json:"id"`
 	Brief  string `json:"brief"`
 	Status string `json:"status"`
-	Rule   *Rule  `json:"rule"` // null until an audience is derived
+	// Generating is true while a content generation holds the lease.
+	Generating bool  `json:"generating"`
+	Rule       *Rule `json:"rule"` // null until an audience is derived
 	// Audience is null when Rule is. It is never stored: Get recounts it from the rule.
-	Audience  *Audience `json:"audience"`
-	Content   *Content  `json:"content"` // null until content is generated
-	CreatedAt time.Time `json:"created_at"`
+	Audience *Audience        `json:"audience"`
+	Content  *content.Content `json:"content"` // null until content is saved
+	// ContentVersion goes up by one on every save and never down, even when the content is
+	// discarded. It is 0 until the first save.
+	ContentVersion int `json:"content_version"`
+	// Lengths is null when Content is. It was measured when the content was saved, with the
+	// longest first name the audience had then.
+	Lengths   *content.Lengths `json:"lengths"`
+	CreatedAt time.Time        `json:"created_at"`
 }
 
 // Rule is a stored rule as the API shows it.
@@ -71,8 +73,10 @@ func Create(ctx context.Context, db *pgxpool.Pool, brief string) (Campaign, erro
 func Get(ctx context.Context, db *pgxpool.Pool, id int64) (Campaign, error) {
 	var c Campaign
 	var rule *segment.Rule
-	err := db.QueryRow(ctx, `SELECT id, brief, status, rule, content, created_at FROM campaigns WHERE id = $1`, id).
-		Scan(&c.ID, &c.Brief, &c.Status, &rule, &c.Content, &c.CreatedAt)
+	err := db.QueryRow(ctx, `
+		SELECT id, brief, status, NOT `+free+`, rule, content, content_version, lengths, created_at
+		FROM campaigns WHERE id = $1`, id).
+		Scan(&c.ID, &c.Brief, &c.Status, &c.Generating, &rule, &c.Content, &c.ContentVersion, &c.Lengths, &c.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Campaign{}, ErrNotFound
 	}
@@ -125,19 +129,68 @@ func CanDeriveAudience(status string) bool { return slices.Contains(audienceOpen
 // It is allowed again from audience_ready, and from content_ready, where it discards the
 // content written for the old audience. brief is the text the rule was derived from. It is
 // stored in the same statement, so the stored rule always belongs to the stored brief,
-// whichever of two requests finishes last.
+// whichever of two requests finishes last. While a generation runs it is refused: the copy
+// being written is for the audience as it is.
 func DeriveAudience(ctx context.Context, db *pgxpool.Pool, id int64, brief string, rule segment.Rule) error {
 	return transition(ctx, db, `
 		UPDATE campaigns
-		SET rule = $2, brief = $3, content = NULL, status = 'audience_ready', updated_at = now()
-		WHERE id = $1 AND status = ANY($4)`, id, rule, brief, audienceOpen)
+		SET rule = $2, brief = $3, content = NULL, lengths = NULL, status = 'audience_ready', updated_at = now()
+		WHERE id = $1 AND status = ANY($4) AND `+free, id, rule, brief, audienceOpen)
 }
 
-// SaveContent stores generated content and moves audience_ready to content_ready.
-func SaveContent(ctx context.Context, db *pgxpool.Pool, id int64, content Content) error {
-	return transition(ctx, db,
-		`UPDATE campaigns SET content = $2, status = 'content_ready', updated_at = now() WHERE id = $1 AND status = 'audience_ready'`,
-		id, content)
+// free holds for a campaign with no generation running: no lease, or one that ran out.
+const free = `(generating_until IS NULL OR generating_until <= now())`
+
+// contentOpen holds the statuses in which the copy can be written, by a generation or by hand.
+var contentOpen = []string{"audience_ready", "content_ready"}
+
+// CanWriteContent reports whether the copy can be written in this status. As with
+// CanDeriveAudience, the handler asks first and the UPDATE decides a race.
+func CanWriteContent(status string) bool { return slices.Contains(contentOpen, status) }
+
+// StartGeneration takes the generation lease for the given time, on the database clock. It
+// returns the lease, which SaveGenerated and EndGeneration need: it is what tells this
+// generation from a later one that took the lease after this one's ran out. ErrConflict means
+// that another generation holds the lease, or that the status does not allow one.
+func StartGeneration(ctx context.Context, db *pgxpool.Pool, id int64, lease time.Duration) (time.Time, error) {
+	var until time.Time
+	err := db.QueryRow(ctx, `
+		UPDATE campaigns SET generating_until = now() + make_interval(secs => $2)
+		WHERE id = $1 AND status = ANY($3) AND `+free+`
+		RETURNING generating_until`, id, lease.Seconds(), contentOpen).Scan(&until)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = ErrConflict
+	}
+	return until, err
+}
+
+// EndGeneration gives the lease back when nothing was saved. It does nothing when the lease
+// is no longer this generation's.
+func EndGeneration(ctx context.Context, db *pgxpool.Pool, id int64, lease time.Time) error {
+	_, err := db.Exec(ctx, `UPDATE campaigns SET generating_until = NULL WHERE id = $1 AND generating_until = $2`, id, lease)
+	return err
+}
+
+// saveContent is the one statement that stores copy: with its lengths, a new version and the
+// status content_ready. The caller has validated the copy; what is stored is always valid.
+const saveContent = `
+	UPDATE campaigns
+	SET content = $2, lengths = $3, content_version = content_version + 1, status = 'content_ready',
+	    generating_until = NULL, updated_at = now()
+	WHERE id = $1 AND status = ANY($4) AND `
+
+// SaveGenerated stores the copy of the generation that holds the lease, and gives the lease
+// back. ErrConflict means nothing was saved: the campaign was approved or cancelled meanwhile,
+// or the lease ran out and is another generation's.
+func SaveGenerated(ctx context.Context, db *pgxpool.Pool, id int64, lease time.Time, c content.Content, lengths content.Lengths) error {
+	return transition(ctx, db, saveContent+`generating_until = $5`, id, c, lengths, contentOpen, lease)
+}
+
+// SaveContent stores copy the marketer edited. version is the content_version the editor
+// started from. ErrConflict means nothing was saved: the version is no longer the current
+// one, a generation is running, or the status does not allow it.
+func SaveContent(ctx context.Context, db *pgxpool.Pool, id int64, version int, c content.Content, lengths content.Lengths) error {
+	return transition(ctx, db, saveContent+`content_version = $5 AND `+free, id, c, lengths, contentOpen, version)
 }
 
 // Approve moves content_ready to sending and queues one message per user and channel.

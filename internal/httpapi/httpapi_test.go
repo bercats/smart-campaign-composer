@@ -110,6 +110,14 @@ func request(t *testing.T, method, url, body string, wantStatus int, out any) {
 	}
 }
 
+// saveCopy saves valid copy through the editor's endpoint, with the version c holds, and
+// leaves the campaign as it is afterwards in c. A generation would be slower.
+func saveCopy(t *testing.T, apiURL string, c *campaign.Campaign) {
+	t.Helper()
+	body := fmt.Sprintf(`{"content_version": %d, "sms": "s", "email_subject": "s", "email_body": "b"}`, c.ContentVersion)
+	request(t, "PUT", fmt.Sprintf("%s/campaigns/%d/content", apiURL, c.ID), body, http.StatusOK, c)
+}
+
 // Deriving the audience answers with the rule in words and the counts after consent. It can
 // be repeated until approval, it discards content written for the old audience, and an error
 // saves nothing.
@@ -119,12 +127,8 @@ func TestAudienceCanBeDerivedAgainUntilApproval(t *testing.T) {
 	api := httptest.NewServer(httpapi.New(pool, demo))
 	defer api.Close()
 	audience := api.URL + "/campaigns/1/audience"
-	saveContent := func() {
-		t.Helper() // not the content stream: it is slow on purpose
-		if err := campaign.SaveContent(ctx, pool, 1, campaign.Content{SMS: "s", EmailSubject: "s", EmailBody: "b"}); err != nil {
-			t.Fatal(err)
-		}
-	}
+	var c campaign.Campaign
+	saveContent := func() { t.Helper(); saveCopy(t, api.URL, &c) }
 	messages := func() (n int) {
 		t.Helper()
 		if err := pool.QueryRow(ctx, `SELECT count(*) FROM messages`).Scan(&n); err != nil {
@@ -133,7 +137,6 @@ func TestAudienceCanBeDerivedAgainUntilApproval(t *testing.T) {
 		return n
 	}
 
-	var c campaign.Campaign
 	request(t, "POST", api.URL+"/campaigns", `{"brief": "first"}`, http.StatusCreated, &c)
 	if c.Rule != nil || c.Audience != nil {
 		t.Fatalf("a draft has no rule and no audience, got %+v and %+v", c.Rule, c.Audience)
@@ -274,9 +277,7 @@ func TestAudienceIsTheModelsValidatedRule(t *testing.T) {
 	}
 
 	// Once the rule is frozen the model is not asked at all.
-	if err := campaign.SaveContent(context.Background(), pool, 1, campaign.Content{SMS: "s", EmailSubject: "s", EmailBody: "b"}); err != nil {
-		t.Fatal(err)
-	}
+	saveCopy(t, api.URL, &c)
 	request(t, "POST", api.URL+"/campaigns/1/approve", ``, http.StatusOK, nil)
 	request(t, "POST", api.URL+"/campaigns/1/audience", ``, http.StatusConflict, nil)
 	if len(model.RuleRequests) != 3 {

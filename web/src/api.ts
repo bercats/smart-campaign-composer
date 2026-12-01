@@ -40,9 +40,17 @@ export interface Snapshot {
   counts: Record<string, Record<string, number>> // counts[channel][status]
 }
 
+export interface Problem {
+  message: string // the page shows only the message
+}
+
+// The five events of the content stream (docs/API.md).
 export type ContentEvent =
+  | { type: 'attempt'; attempt: number; max_attempts: number }
   | { type: 'delta'; field: keyof Content; text: string }
-  | { type: 'failed'; error: string }
+  | { type: 'invalid'; attempt: number; problems: Problem[] }
+  | { type: 'validated'; campaign: Campaign }
+  | { type: 'failed'; code: string; message: string; problems: Problem[]; draft: Content | null; campaign: Campaign | null }
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch('/api' + path, {
@@ -58,7 +66,7 @@ async function errorMessage(res: Response): Promise<string> {
   const error = (await res.json().catch(() => null))?.error
   if (!error) return `${res.status} ${res.statusText}`
   // A 422 says why in its problems.
-  return [error.message, ...error.problems.map((p: { message: string }) => p.message)].join(' ')
+  return [error.message, ...error.problems.map((p: Problem) => p.message)].join(' ')
 }
 
 export const listCampaigns = () => call<Summary[]>('GET', '/campaigns')

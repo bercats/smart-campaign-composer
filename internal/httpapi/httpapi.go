@@ -2,6 +2,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/bercats/smart-campaign-composer/internal/campaign"
+	"github.com/bercats/smart-campaign-composer/internal/content"
 	"github.com/bercats/smart-campaign-composer/internal/llm"
 	"github.com/bercats/smart-campaign-composer/internal/segment"
 )
@@ -36,6 +38,9 @@ func New(db *pgxpool.Pool, client llm.Client) http.Handler {
 	mux.HandleFunc("GET /campaigns/{id}", s.get)
 	mux.HandleFunc("POST /campaigns/{id}/audience", s.audience)
 	mux.HandleFunc("POST /campaigns/{id}/content", s.content)
+	mux.HandleFunc("PUT /campaigns/{id}/content", s.saveContent)
+	mux.HandleFunc("POST /campaigns/{id}/content/check", s.checkContent)
+	mux.HandleFunc("GET /campaigns/{id}/email-preview", s.emailPreview)
 	mux.HandleFunc("POST /campaigns/{id}/approve", s.approve)
 	mux.HandleFunc("GET /campaigns/{id}/events", s.events)
 	return mux
@@ -109,8 +114,8 @@ func (s *server) audience(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if !campaign.CanDeriveAudience(c.Status) {
-		conflict(w, c) // before the model is asked: its rule could not be stored
+	if code := audienceBlocked(c); code != "" {
+		conflict(w, c, code) // before the model is asked: its rule could not be stored
 		return
 	}
 	allowed, err := campaign.AllowedValues(r.Context(), s.db)
@@ -136,7 +141,19 @@ func (s *server) audience(w http.ResponseWriter, r *http.Request) {
 	}
 	// The brief the model read is stored with its rule, edited or not: if another request
 	// changed the brief meanwhile, the pair that is stored still belongs together.
-	s.answer(w, r, id, campaign.DeriveAudience(r.Context(), s.db, id, brief, rule))
+	s.answer(w, r, id, campaign.DeriveAudience(r.Context(), s.db, id, brief, rule), audienceBlocked)
+}
+
+// audienceBlocked names what stops the audience of c from being derived, as a 409 code of
+// docs/API.md, or "" when nothing does.
+func audienceBlocked(c campaign.Campaign) string {
+	switch {
+	case !campaign.CanDeriveAudience(c.Status):
+		return "wrong_status"
+	case c.Generating:
+		return "generating" // the copy being written is for the audience as it is
+	}
+	return ""
 }
 
 // ruleFailed answers for a rule that could not be had, in the codes of docs/API.md.
@@ -148,19 +165,8 @@ func ruleFailed(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.As(err, &failed):
 		// The marketer is shown why the last attempt was refused. Every attempt is in the log.
 		slog.Info("no valid rule", "attempts", failed.Attempts)
-		var problems []problem
-		for _, reason := range failed.Attempts[len(failed.Attempts)-1] {
-			var p segment.Problem
-			switch {
-			case errors.As(reason, &p):
-				problems = append(problems, problem{Code: string(p.Code), Message: p.Message})
-			case errors.Is(reason, llm.ErrTruncated):
-				problems = append(problems, problem{Code: "truncated", Message: "Claude's reply was cut off before it was complete."})
-			default:
-				problems = append(problems, problem{Code: "invalid_reply", Message: "Claude's reply was not a rule."})
-			}
-		}
-		writeError(w, http.StatusUnprocessableEntity, "rule_invalid", "The brief could not be turned into an audience.", problems, nil)
+		writeError(w, http.StatusUnprocessableEntity, "rule_invalid", "The brief could not be turned into an audience.",
+			problemsOf(failed.Attempts[len(failed.Attempts)-1]), nil)
 	case errors.Is(err, llm.ErrRefused):
 		writeError(w, http.StatusUnprocessableEntity, "llm_refused", "Claude declined to work on this brief. Try wording it differently.", nil, nil)
 	case errors.Is(err, llm.ErrUnavailable), errors.Is(err, context.DeadlineExceeded):
@@ -171,14 +177,37 @@ func ruleFailed(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-func (s *server) approve(w http.ResponseWriter, r *http.Request) {
-	id := pathID(r)
-	s.answer(w, r, id, campaign.Approve(r.Context(), s.db, id))
+// problemsOf turns the reasons of one attempt of the validation loop into the problems of
+// docs/API.md.
+func problemsOf(reasons []error) []problem {
+	problems := []problem{}
+	for _, reason := range reasons {
+		var rule segment.Problem
+		var copy content.Problem
+		switch {
+		case errors.As(reason, &rule):
+			problems = append(problems, problem{Code: string(rule.Code), Message: rule.Message})
+		case errors.As(reason, &copy):
+			problems = append(problems, contentProblem(copy))
+		case errors.Is(reason, llm.ErrTruncated):
+			problems = append(problems, problem{Code: "truncated", Message: "Claude's reply was cut off before it was complete."})
+		default:
+			problems = append(problems, problem{Code: "invalid_reply", Message: "Claude's reply was not what was asked for."})
+		}
+	}
+	return problems
 }
 
-// answer finishes a status change with the campaign as it is afterwards: 200 when the change
-// happened, 409 with the current campaign when its status did not allow it.
-func (s *server) answer(w http.ResponseWriter, r *http.Request, id int64, changeErr error) {
+func (s *server) approve(w http.ResponseWriter, r *http.Request) {
+	id := pathID(r)
+	s.answer(w, r, id, campaign.Approve(r.Context(), s.db, id), nil)
+}
+
+// answer finishes a change with the campaign as it is afterwards: 200 when the change
+// happened, 409 with the current campaign when its state did not allow it. blocked names what
+// stood in the way, given the campaign as it is now. Without it, or when it finds nothing any
+// more, the answer is wrong_status.
+func (s *server) answer(w http.ResponseWriter, r *http.Request, id int64, changeErr error, blocked func(campaign.Campaign) string) {
 	if changeErr != nil && !errors.Is(changeErr, campaign.ErrConflict) {
 		fail(w, changeErr)
 		return
@@ -189,67 +218,14 @@ func (s *server) answer(w http.ResponseWriter, r *http.Request, id int64, change
 		return
 	}
 	if changeErr != nil {
-		conflict(w, c)
+		code := "wrong_status"
+		if blocked != nil {
+			code = cmp.Or(blocked(c), code)
+		}
+		conflict(w, c, code)
 		return
 	}
 	writeJSON(w, http.StatusOK, c)
-}
-
-// fakeContent stands in for the model until item 7 streams and validates the copy.
-var fakeContent = campaign.Content{
-	SMS:          "Merhaba {{first_name}}, sepetindeki ürünler seni bekliyor! %30 indirim fırsatını kaçırma.",
-	EmailSubject: "Sepetin için %30 indirim seni bekliyor",
-	EmailBody: "Merhaba {{first_name}},\n\n" +
-		"Sepetine eklediğin ürünler hâlâ seni bekliyor. Bu hafta sonuna kadar %30 indirimle alışverişini tamamlayabilirsin.\n\n" +
-		"Görüşmek üzere!",
-}
-
-// contentEvent is one line of the content stream.
-type contentEvent struct {
-	Type  string `json:"type"` // "delta" or "failed"
-	Field string `json:"field,omitempty"`
-	Text  string `json:"text,omitempty"`
-	Error string `json:"error,omitempty"`
-}
-
-// content streams the copy as newline-delimited JSON, a few letters per line, then stores it.
-// It is a POST because it has a side effect; the client reads the body as a stream.
-func (s *server) content(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	id := pathID(r)
-	c, err := campaign.Get(ctx, s.db, id)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	if c.Status != "audience_ready" {
-		conflict(w, c)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/x-ndjson")
-	lines := json.NewEncoder(w)
-	flush := http.NewResponseController(w).Flush
-	for _, field := range []struct{ name, text string }{
-		{"sms", fakeContent.SMS},
-		{"email_subject", fakeContent.EmailSubject},
-		{"email_body", fakeContent.EmailBody},
-	} {
-		letters := []rune(field.text) // cut between code points, never inside a multi-byte letter
-		for i := 0; i < len(letters); i += 4 {
-			lines.Encode(contentEvent{Type: "delta", Field: field.name, Text: string(letters[i:min(i+4, len(letters))])})
-			flush()
-			select {
-			case <-ctx.Done():
-				return // the client left: nothing is stored
-			case <-time.After(40 * time.Millisecond):
-			}
-		}
-	}
-	if err := campaign.SaveContent(ctx, s.db, id, fakeContent); err != nil {
-		slog.Error("save content", "campaign", id, "err", err)
-		lines.Encode(contentEvent{Type: "failed", Error: "the content could not be saved"})
-	}
 }
 
 // snapshot is one dashboard event.
@@ -377,9 +353,18 @@ func writeError(w http.ResponseWriter, status int, code, message string, problem
 	})
 }
 
+// conflicts holds the 409 codes of docs/API.md that say what stood in the way, with their
+// sentence for the marketer.
+var conflicts = map[string]string{
+	"wrong_status":   "The campaign changed, and this action is no longer possible.",
+	"generating":     "The messages are being written right now. Try again when that has finished.",
+	"stale_version":  "The messages changed since this page loaded.",
+	"audience_empty": "Nobody can receive this campaign, so there is nobody to write messages for.",
+}
+
 // conflict answers 409 with the campaign as it is now, so the page can adopt it.
-func conflict(w http.ResponseWriter, c campaign.Campaign) {
-	writeError(w, http.StatusConflict, "wrong_status", "The campaign changed, and this action is no longer possible.", nil, &c)
+func conflict(w http.ResponseWriter, c campaign.Campaign, code string) {
+	writeError(w, http.StatusConflict, code, conflicts[code], nil, &c)
 }
 
 // fail answers for an error that carries no campaign. Unexpected errors are logged and hidden

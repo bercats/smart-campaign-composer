@@ -18,6 +18,7 @@ const snapshot = ref<Snapshot>()
 const draft = reactive<Content>({ sms: '', email_subject: '', email_body: '' })
 const busy = ref(false)
 const error = ref('')
+const progress = ref('') // why the last attempt was refused, while the next one runs
 let events: EventSource | undefined
 
 // The step shown is the campaign's status on the server, so a refresh restores it.
@@ -55,12 +56,17 @@ async function run(action?: () => Promise<unknown>) {
   busy.value = false
 }
 
+// The streamed text is a draft until the validated event. After a failure the last draft stays on screen.
 async function generate() {
-  Object.assign(draft, { sms: '', email_subject: '', email_body: '' })
+  progress.value = ''
   for await (const event of generateContent(props.id)) {
-    if (event.type === 'failed') throw new Error(event.error)
-    draft[event.field] += event.text
+    if (event.type === 'attempt') Object.assign(draft, { sms: '', email_subject: '', email_body: '' })
+    else if (event.type === 'delta') draft[event.field] += event.text
+    else if (event.type === 'invalid')
+      progress.value = `${event.problems.map((p) => p.message).join(' ')} Claude is rewriting it. Attempt ${event.attempt + 1} of 3.`
+    else if (event.type === 'failed') throw new Error([event.message, ...event.problems.map((p) => p.message)].join(' '))
   }
+  progress.value = ''
 }
 
 // pageshow, not onMounted: it also fires when Back restores this page from the browser's memory.
@@ -103,6 +109,7 @@ addEventListener('pageshow', async () => {
       </p>
     </template>
 
+    <p v-if="progress" role="status">{{ progress }}</p>
     <dl v-if="content">
       <dt>SMS</dt>
       <dd>{{ content.sms }}</dd>

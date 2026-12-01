@@ -14,17 +14,18 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/bercats/smart-campaign-composer/internal/campaign"
+	"github.com/bercats/smart-campaign-composer/internal/content"
 )
 
 var client = &http.Client{Timeout: 5 * time.Second}
 
 type message struct {
-	ID      int64
-	Channel string
-	Email   string
-	Phone   string
-	Content campaign.Content
+	ID        int64
+	Channel   string
+	FirstName string
+	Email     string
+	Phone     string
+	Content   content.Content
 }
 
 // Run sends pending messages forever.
@@ -40,7 +41,7 @@ func Run(ctx context.Context, db *pgxpool.Pool, providerURL string) {
 
 func sendBatch(ctx context.Context, db *pgxpool.Pool, providerURL string) error {
 	rows, _ := db.Query(ctx, `
-		SELECT m.id, m.channel, u.email, u.phone, c.content
+		SELECT m.id, m.channel, u.first_name, u.email, u.phone, c.content
 		FROM messages m
 		JOIN users u ON u.id = m.user_id
 		JOIN campaigns c ON c.id = m.campaign_id
@@ -67,12 +68,17 @@ func sendBatch(ctx context.Context, db *pgxpool.Pool, providerURL string) error 
 	return err
 }
 
-// send posts one message to the provider. The message id is the idempotency key on every attempt.
-// The text goes out with its variables unrendered: substitution is item 7.
+// send posts one message to the provider, rendered for its recipient. The email goes out as
+// the HTML the preview shows. The message id is the idempotency key on every attempt.
+// shortcut: the length is not asserted again for this recipient; item 11 fails such a row as too_long.
 func send(ctx context.Context, providerURL string, m message) error {
-	payload := map[string]string{"to": m.Phone, "text": m.Content.SMS}
+	payload := map[string]string{"to": m.Phone, "text": content.Render(m.Content.SMS, m.FirstName)}
 	if m.Channel == "email" {
-		payload = map[string]string{"to": m.Email, "subject": m.Content.EmailSubject, "body": m.Content.EmailBody}
+		html, err := content.Email(content.Render(m.Content.EmailSubject, m.FirstName), content.Render(m.Content.EmailBody, m.FirstName))
+		if err != nil {
+			return err
+		}
+		payload = map[string]string{"to": m.Email, "subject": content.Render(m.Content.EmailSubject, m.FirstName), "html": html}
 	}
 	body, _ := json.Marshal(payload)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, providerURL+"/"+m.Channel, bytes.NewReader(body))

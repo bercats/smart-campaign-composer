@@ -156,7 +156,7 @@ Tokens and cost are medians. The input is 859 tokens in all three rows.
 - **Every reply was accepted on the first attempt,** on both models. Rendered with the longest first name, the longest SMS had 158 characters on Haiku and 152 on Sonnet, of 160.
 - **Low effort halves the wait for the first text** on Sonnet, 1.4 s against 2.8 s, because fewer replies begin with thinking: 6 of 45 against 21 of 45.
 - **The differences in the rates are noise.** 43, 44 and 45 of 45 cannot be told apart at this size. Haiku is out because of the one case that fails repeatedly, not because of its rate.
-- **Tone is not read yet.** The copy of both models is side by side in [`default-copy.md`](evals/default-copy.md), and Sonnet at `low` is in [`sonnet-low-copy.md`](evals/sonnet-low-copy.md). The read cannot change the model, since only one is eligible. It can change the effort.
+- **Tone was read by the marketer on 2026-12-01,** side by side in [`default-copy.md`](evals/default-copy.md) and, for Sonnet at `low`, in [`sonnet-low-copy.md`](evals/sonnet-low-copy.md). The verdict on Sonnet at `low`: "pretty good, keep it". So the effort stays at `low`. The read could not have changed the model, since only one is eligible.
 
 ### What the cases say about the prompts
 

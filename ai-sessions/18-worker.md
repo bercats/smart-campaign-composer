@@ -1,8 +1,8 @@
 # Session 18: Worker (work item 11)
 
-Work item 11, a TDD item, run beside the frontend sessions of items 14 and 15. It began with the Docker clashes between parallel sessions: the only shared thing is host port 8080, so each worktree publishes on its own port through an untracked override file. Then the worker: stubs whose doc comments are the contract, approved with eleven points; spec tests from the spec-writer, which saw no implementation; red; the human's lock; green. Before locking, the human questioned the chaos run's pace check, 115 requests in a second, and it became one bound over every window, 100 a second plus 11, with the allowance chosen from a measurement. The worker claims with SKIP LOCKED, fences every finalize by the attempt number, reaps stale claims, checks consent and length again at send, paces each channel with one limiter and sends under the message id as the idempotency key. The tests passed on the first run, so 32 guards were broken one at a time: 25 failed a locked test and 7 only an ordinary one written here. A campaign to all 5,000 seeded users completed in 52 seconds under the provider's default failures with no duplicate at the provider. The review found a sort over the whole backlog in the claim and a connection setting that measured as doing nothing.
+Work item 11, a TDD item, run beside the frontend sessions of items 14 and 15. It began with the Docker clashes between parallel sessions: the only shared thing is host port 8080, so each worktree publishes on its own port through an untracked override file. Then the worker: stubs whose doc comments are the contract, approved with eleven points; spec tests from the spec-writer, which saw no implementation; red; the human's lock; green. Before locking, the human questioned the chaos run's pace check, 115 requests in a second, and it became one bound over every window, 100 a second plus 11, with the allowance chosen from a measurement. The worker claims with SKIP LOCKED, fences every finalize by the attempt number, reaps stale claims, checks consent and length again at send, paces each channel with one limiter and sends under the message id as the idempotency key. The tests passed on the first run, so 32 guards were broken one at a time: 25 failed a locked test and 7 only an ordinary one written here. A campaign to all 5,000 seeded users completed in under a minute under the provider's default failures with no duplicate at the provider. The review found a sort over the whole backlog in the claim, a connection setting that measured as doing nothing, and that five attempts last about eight seconds. The human moved the default to eight attempts, which changed a locked test by the plan's rule for an approved fix: the human unlocked the file, a spec-writer wrote it again, red, the human's lock, green.
 
-Claude Code session, 02 Dec 2026 08:15 to 02 Dec 2026 10:42 UTC. Model `claude-fable-5-2`. 7 prompts, 198 tool calls.
+Claude Code session, 02 Dec 2026 08:15 to 02 Dec 2026 11:36 UTC. Model `claude-fable-5-2`. 11 prompts, 246 tool calls.
 
 How this file was made: the app's session export is a raw transcript, and [render.py](render.py) turned it into this page.
 
@@ -11,7 +11,7 @@ How this file was made: the app's session export is a raw transcript, and [rende
 - Long tool results and long edits are cut, and each cut is marked. The full changes are in the commits.
 - Home directory paths, the local user name, email addresses, keys and a few private words are replaced.
 
-The export was made before the closing message, the commit of this page and the merge to main, so they are not in it. The session was restarted once in the middle; a background run that the restart stopped was resumed. One question was still open when the export was made: whether a message gets five attempts or eight.
+The export was made before the closing message, the commit of this page and the last merge to main, so they are not in it. The session was restarted once in the middle; a background run that the restart stopped was resumed, and the first spec-writer run could not be continued after it. The page was exported twice: this second export replaces the first and also holds the move to eight attempts.
 
 ---
 
@@ -6112,3 +6112,1613 @@ Found on 2026-11-30 in the work item 5 session, whose plan had still said "I nee
 </details>
 
 **ToolSearch** `select:mcp__ccd_session_mgmt__export_transcript`
+
+Exporting the session for `ai-sessions/` now, then the personal-data scan, the commit and the merge to main.
+
+**export_transcript** `{"session_id": "self"}`
+
+<details><summary>Result (1 lines)</summary>
+
+````text
+Exported this session's transcript "Work item 11 with Docker planning" to ~/Downloads/session-export-1796208186534.zip (3 MB, 3304597 bytes). The zip holds the conversation transcript, its subagent transcripts and session metadata, not the app's logs; nothing was uploaded.
+````
+
+</details>
+
+**Bash**: Look at how earlier exported sessions are titled and summarised, and at the render tool's options
+
+````bash
+head -12 ai-sessions/15-mock-provider.md | cut -c1-600; echo ...; head -8 ai-sessions/17-frontend-content-screen.md | cut -c1-400; python3 -I ai-sessions/render.py --help 2>&1 | head -20
+````
+
+<details><summary>Result (40 lines)</summary>
+
+````text
+# Session 15: Mock provider (work item 10)
+
+Work item 10, not a TDD item. The skeleton's provider accepted everything; this session made it realistic enough to break a naive sender and exact enough to be a test oracle. POST /sms and /email need an Idempotency-Key, a repeated key replays the delivery and is counted as a suppressed duplicate, and a ledger records every delivery by key and by recipient. Six failures come by rates from env: 429 with Retry-After, 500 before processing, 500 or a dropped connection after the delivery is recorded, latency, and 400 for an invalid recipient. The fate of an attempt is a hash of the seed, the key a
+
+Claude Code session, 01 Dec 2026 17:58 to 01 Dec 2026 18:18 UTC. Model `claude-fable-5-2`. 1 prompts, 60 tool calls.
+
+How this file was made: the app's session export is a raw transcript, and [render.py](render.py) turned it into this page.
+
+- Kept: the prompts, Claude's replies and progress notes, every tool call with its key input, the plan, answers to questions, plan reviews, and the start of each tool result.
+- Left out: system and harness context, Claude's internal reasoning, the text of loaded skills, images, and the content of files written to the repository.
+- Long tool results and long edits are cut, and each cut is marked. The full changes are in the commits.
+- Home directory paths, the local user name, email addresses, keys and a few private words are replaced.
+...
+# Session 17: Frontend content screen and email layout (work item 15)
+
+Work item 15, not a TDD item. A session on work item 11 was running in parallel and item 12 was to follow, so the session first compared the files of all three and planned around the few real overlaps: one line of CLAUDE.md, the number of this export, BareSteps.vue and the host ports. It then ported the handoff's email layout into internal/content, with the Outlook wrapper held by a test, and buil
+
+Claude Code session, 02 Dec 2026 09:11 to 02 Dec 2026 09:56 UTC. Model `claude-fable-5-2`. 1 prompts, 214 tool calls.
+
+How this file was made: the app's session export is a raw transcript, and [render.py](render.py) turned it into this page.
+
+usage: render.py [-h] [--title TITLE] [--summary SUMMARY] [--note NOTE]
+                 [--redact [WORD ...]] [--selftest]
+                 [export] [output]
+
+Render a Claude Code session export as readable Markdown with personal data
+removed.
+
+positional arguments:
+  export
+… (cut; 40 lines in total)
+````
+
+</details>
+
+**Bash**: Check main's latest export number, render this session's export into a page, and show its header and outline
+
+````bash
+LC_ALL=C git log --oneline -1 main; LC_ALL=C git ls-tree --name-only main ai-sessions/ | tail -3; python3 -I ai-sessions/render.py ~/Downloads/session-export-1796208186534.zip ai-sessions/18-worker.md --title "Session 18: Worker (work item 11)" --summary "Work item 11, a TDD item, run beside the frontend sessions of items 14 and 15. It began with the Docker clashes between parallel sessions: the only shared thing is host port 8080, so each worktree publishes on its own port through an untracked override file. Then the worker: stubs whose doc comments are the contract, approved with eleven points; spec tests from the spec-writer, which saw no implementation; red; the human's lock; green. Before locking, the human questioned the chaos run's pace check, 115 requests in a second, and it became one bound over every window, 100 a second plus 11, with the allowance chosen from a measurement. The worker claims with SKIP LOCKED, fences every finalize by the attempt number, reaps stale claims, checks consent and length again at send, paces each channel with one limiter and sends under the message id as the idempotency key. The tests passed on the first run, so 32 guards were broken one at a time: 25 failed a locked test and 7 only an ordinary one written here. A campaign to all 5,000 seeded users completed in 52 seconds under the provider's default failures with no duplicate at the provider. The review found a sort over the whole backlog in the claim and a connection 
+… (cut; 1 lines in total)
+````
+
+<details><summary>Result (43 lines)</summary>
+
+````text
+6a81621 docs: export the content screen session (work item 15)
+ai-sessions/16-frontend-foundation-audience.md
+ai-sessions/17-frontend-content-screen.md
+ai-sessions/render.py
+wrote ai-sessions/18-worker.md: 6114 lines; replaced {'home paths': 109, 'user name': 73, 'emails': 9, 'keys': 0}
+-rw-r--r--@ 1 user  staff  312117 Dec  2 13:43 ai-sessions/18-worker.md
+# Session 18: Worker (work item 11)
+
+Work item 11, a TDD item, run beside the frontend sessions of items 14 and 15. It began with the Docker clashes between parallel sessions: the only shared thing is host port 8080, so each worktree publishes on its own port through an untracked override file. Then the worker: stubs whose doc comments
+
+Claude Code session, 02 Dec 2026 08:15 to 02 Dec 2026 10:42 UTC. Model `claude-fable-5-2`. 7 prompts, 198 tool calls.
+
+6114
+18:## Prompt 1 (02 Dec 08:15 UTC)
+22:### Claude
+170:## Tracks and gates
+179:## Session protocol
+194:## TDD protocol
+579:## Differences from the skeleton
+666:## Summary
+692:## 20. Compose topology
+1165:## Prompt 2 (02 Dec 08:56 UTC)
+1169:### Claude
+1279:## What you have
+1289:## Scope: the testing override
+1313:## Files to write
+1324:## The "Spec tests" list of the work item (this is the scope)
+1341:## The lines of the case these rest on
+1348:## The contract: `go doc -all ./internal/sender`
+1571:## What the stubs return today (your tests must be red on an assertion against these)
+… (cut; 43 lines in total)
+````
+
+</details>
+
+**Bash**: Scan the rendered page for the git author's name, mail and connected-service names, built inside the script so none is typed out, and for leftover emails, home paths and keys
+
+````bash
+python3 -I - <<'EOF'
+import re, subprocess
+page = open('ai-sessions/18-worker.md', encoding='utf-8').read()
+low = page.lower()
+name = subprocess.run(['git', 'config', 'user.name'], capture_output=True, text=True).stdout.strip()
+mail = subprocess.run(['git', 'config', 'user.email'], capture_output=True, text=True).stdout.strip()
+words = {('name part %d' % i): p.lower() for i, p in enumerate(name.split()) if len(p) > 2}
+words['name whole'] = name.lower()
+if mail:
+    words['mail local part'] = mail.split('@')[0].lower()
+pieces = [('g', 'mail'), ('up', 'work'), ('fig', 'ma'), ('compo', 'sio'), ('unspl', 'ash'), ('book', 'ing.com'), ('turkish air', 'lines'),
+          ('direct', 'booker'), ('not', 'ion'), ('sla', 'ck'), ('asa', 'na'), ('atlas', 'sian'), ('ampli', 'tude'), ('big', 'query'),
+          ('data', 'dog'), ('pager', 'duty'), ('click', 'up'), ('hub', 'spot'), ('sales', 'force'), ('one', 'password'), ('1pass', 'word'),
+          ('google ', 'drive'), ('google ', 'calendar'), ('orb', 'stack')]
+for n, (a, b) in enumerate(pieces):
+… (cut; 27 lines in total)
+````
+
+<details><summary>Result (8 lines)</summary>
+
+````text
+name part 0: 1 hit(s), lines [873]
+name part 1: 1 hit(s), lines [873]
+name whole: 1 hit(s), lines [873]
+service 9: 6 hit(s), lines [1704, 2259, 2274, 2449, 2710]
+service 23: 6 hit(s), lines [120, 127, 128, 136, 1029]
+labels with hits: 5 of 28
+email-shaped strings left: ['noreply@anthropic.com']
+home path left: False | key-like: False
+````
+
+</details>
+
+**Bash**: Render the page again with the git author's name redacted, taken from git config, then confirm it is gone and look at the page's prompts and its end
+
+````bash
+python3 -I ai-sessions/render.py ~/Downloads/session-export-1796208186534.zip ai-sessions/18-worker.md --title "Session 18: Worker (work item 11)" --summary "Work item 11, a TDD item, run beside the frontend sessions of items 14 and 15. It began with the Docker clashes between parallel sessions: the only shared thing is host port 8080, so each worktree publishes on its own port through an untracked override file. Then the worker: stubs whose doc comments are the contract, approved with eleven points; spec tests from the spec-writer, which saw no implementation; red; the human's lock; green. Before locking, the human questioned the chaos run's pace check, 115 requests in a second, and it became one bound over every window, 100 a second plus 11, with the allowance chosen from a measurement. The worker claims with SKIP LOCKED, fences every finalize by the attempt number, reaps stale claims, checks consent and length again at send, paces each channel with one limiter and sends under the message id as the idempotency key. The tests passed on the first run, so 32 guards were broken one at a time: 25 failed a locked test and 7 only an ordinary one written here. A campaign to all 5,000 seeded users completed in 52 seconds under the provider's default failures with no duplicate at the provider. The review found a sort over the whole backlog in the claim and a connection setting that measured as doing nothing." --note "The export was made before the closing message, the 
+… (cut; 12 lines in total)
+````
+
+<details><summary>Result (37 lines)</summary>
+
+````text
+wrote ai-sessions/18-worker.md: 6114 lines; replaced {'home paths': 109, 'user name': 73, 'emails': 9, 'keys': 0}
+name strings still in the page: 0
+line 873 now: Author: [redacted] <[email removed]>
+emails left: ['noreply@anthropic.com']
+--- the last prompt and the end of the page ---
+18:## Prompt 1 (02 Dec 08:15 UTC)
+1165:## Prompt 2 (02 Dec 08:56 UTC)
+2269:## Prompt 3 (02 Dec 09:28 UTC)
+2758:## Prompt 4 (02 Dec 09:53 UTC)
+2811:## Prompt 5 (02 Dec 09:55 UTC)
+3997:## Prompt 6 (02 Dec 10:11 UTC)
+4007:## Prompt 7 (02 Dec 10:11 UTC)
+
+`python3 -I ai-sessions/render.py <zip> ai-sessions/NN-title.md --title … --summary … --note …`
+
+Read the page for personal data before committing it (grep for the user's name, email, connected-service names). The export is a snapshot: whatever comes after the call, such as the closing message and the merge, is not 
+
+**The scan for personal data must not contain personal data.** On 2026-12-02 (work item 14) I grepped the first page for the user's name and the connected services by writing them out in the command. A second export then
+
+Found on 2026-11-30 in the work item 5 session, whose plan had still said "I need the export zip from you". See also [[parallel-sessions-land-on-main]] for the merge step that follows.
+=== ai-sessions ===
+07-design-handoff-review.md
+08-verification-rails.md
+09-segment-audience.md
+10-llm-layer.md
+11-phantom-rule-unknown-cities.md
+12-content.md
+13-evals-model-defaults.md
+14-approval-materialization.md
+15-mock-provider.md
+… (cut; 37 lines in total)
+````
+
+</details>
+
+The page is rendered and the one personal string in it (the git author line) is redacted. A quick read of the parts around the restart, then the commit and the merge.
+
+**Bash**: Read the page around the session restart and check that no system context was carried into it
+
+````bash
+sed -n 3990,4012p ai-sessions/18-worker.md | cut -c1-260; echo '--- anything that looks like system context ---'; grep -n -i -c 'system-reminder\|userEmail\|MCP Server Instructions\|deferred tools' ai-sessions/18-worker.md; grep -n -i 'system-reminder\|userEmail' ai-sessions/18-worker.md | head -5 | cut -c1-200
+````
+
+<details><summary>Result (25 lines)</summary>
+
+````text
+- **Contract:** the two rows this item applies are gone from the "differences" table in `docs/API.md`, and `completed_at` moved into the built column.
+- **One simplification:** the reaper no longer rewrites `next_attempt_at`, since a claimed row was already due.
+
+**Running now:** because everything passed on the first run, I am breaking 32 guards one at a time in a scratch copy to see which test catches each. The first four were caught, three of them by spec tests alone. It holds the test database, so I am not running 
+
+Still to do after that: `make test`, the 5,000-user campaign on this worktree's stack (port 8011), `/ponytail-review`, the plan and decisions, the session export and the merge.
+
+## Prompt 6 (02 Dec 10:11 UTC)
+
+<task-notification>
+<task-id>b1hdxmwsi</task-id>
+<tool-use-id>toolu_01G9ccgcdTTQKh3D1jToxa7H</tool-use-id>
+<status>stopped</status>
+<summary>Background shell command didn't finish before the previous session ended</summary>
+<note>No completion record was found for it in the previous session. It may have been stopped (via the UI, Monitor timeout, or agent teardown — these leave no transcript marker), or it may have been running when the previous Claude Code process exited. Check
+</task-notification>
+
+## Prompt 7 (02 Dec 10:11 UTC)
+
+Ok waiting on the subagent
+
+### Claude
+
+--- anything that looks like system context ---
+0
+````
+
+</details>
+
+**Bash**: Commit the exported page, then check main and the main checkout right before merging, and list database volumes that predate the schema change
+
+````bash
+git add ai-sessions/18-worker.md && git commit -q -F - <<'EOF'
+docs: export the worker session (work item 11)
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+EOF
+LC_ALL=C git status --short; LC_ALL=C git log --oneline -4; echo '--- main right before merging ---'; LC_ALL=C git log --oneline -1 main; LC_ALL=C git merge-base --is-ancestor main HEAD && echo "main is an ancestor of this branch: a fast-forward is possible"; echo '--- main checkout ---'; LC_ALL=C git -C ~/projects/smart-campaign-composer status --short --branch | head -8; echo '--- volumes of other stacks that predate the new column ---'; docker volume ls --format '{{.Name}}' | grep -i 'dbdata'
+````
+
+<details><summary>Result (18 lines)</summary>
+
+````text
+8138f28 docs: export the worker session (work item 11)
+2eccce9 docs: the status paragraph and decisions 13, 14 and 16 carry item 11
+dd08b9a Merge branch 'main' into claude/work-item-11-docker-b0ce5f
+0fab72d docs: item 11 done; the plan and decisions 10, 11, 12, 22, 37 and 38 carry it
+--- main right before merging ---
+6a81621 docs: export the content screen session (work item 15)
+main is an ancestor of this branch: a fast-forward is possible
+--- main checkout ---
+## main...origin/main
+?? design/handoff-README.html
+?? design/smart-campaign-composer-handoff.zip
+--- volumes of other stacks that predate the new column ---
+concurrent-campaign-content-f67def_dbdata
+elegant-snyder-eb0f22_dbdata
+wizardly-joliot-db5f91_dbdata
+work-item-6-plan-2516e6_dbdata
+work-item-11-docker-b0ce5f_dbdata
+work-item-15-planning-02a0b2_dbdata
+````
+
+</details>
+
+**Bash**: Fast-forward main to this branch and confirm that the locked spec files and the lock are unchanged since the red commit
+
+````bash
+LC_ALL=C git -C ~/projects/smart-campaign-composer merge --ff-only claude/work-item-11-docker-b0ce5f 2>&1 | tail -4; echo '--- main now ---'; LC_ALL=C git log --oneline -3 main; LC_ALL=C git -C ~/projects/smart-campaign-composer status --short --branch | head -4; echo '--- spec lock on main matches the red commit ---'; LC_ALL=C git diff ecb471b main --stat -- internal/sender/policy_spec_test.go internal/sender/worker_spec_test.go | tail -1; LC_ALL=C git diff ecb471b main -- spec-tests.lock | grep -c '^[-+][0-9a-f]'; echo "(0 changed lock lines and no diff line above = unchanged since red)"
+````
+
+<details><summary>Result (14 lines)</summary>
+
+````text
+create mode 100644 internal/sender/policy_spec_test.go
+ create mode 100644 internal/sender/queue.go
+ create mode 100644 internal/sender/sender_test.go
+ create mode 100644 internal/sender/worker_spec_test.go
+--- main now ---
+8138f28 docs: export the worker session (work item 11)
+2eccce9 docs: the status paragraph and decisions 13, 14 and 16 carry item 11
+dd08b9a Merge branch 'main' into claude/work-item-11-docker-b0ce5f
+## main...origin/main [ahead 11]
+?? design/handoff-README.html
+?? design/smart-campaign-composer-handoff.zip
+--- spec lock on main matches the red commit ---
+0
+(0 changed lock lines and no diff line above = unchanged since red)
+````
+
+</details>
+
+**Read** `~/.claude/projects/-Users-user-projects-smart-campaign-composer/memory/parallel-sessions-land-on-main.md`
+
+**Read** `~/.claude/projects/-Users-user-projects-smart-campaign-composer/memory/stubs-are-approved-before-spec-writer.md`
+
+Main is fast-forwarded and the work is done. Saving the few lessons that will matter in later sessions, then the summary.
+
+**Edit** `~/.claude/projects/-Users-user-projects-smart-campaign-composer/memory/parallel-sessions-land-on-main.md`
+
+<details><summary>Change</summary>
+
+Replaced:
+
+````text
+If another session's work overlaps, do not merge a duplicate: tell the user and recommend one.
+````
+
+With:
+
+````text
+If another session's work overlaps, do not merge a duplicate: tell the user and recommend one.
+
+**When main has moved** (2026-12-02, work item 11, while items 14 and 15 landed): merge `main` into the branch, do not rebase. `DECISIONS.md` cites the stub, red and green commit hashes as evidence, and a rebase would change them. Then fast-forward: `LC_ALL=C git -C <main checkout> merge --ff-only <branch>`; main's history already has merge commits. The conflicts were in the shared doc lines: the status paragraph of `CLAUDE.md`, adjacent rows of the smaller-decisions table, and the differences table of `docs/API.md`. Those table rows are single lines of over a thousand characters, too long to resolve by hand through Edit. What worked: abort the merge, put my edits to those lines back to main's 
+… (cut; 3 lines in total)
+````
+
+</details>
+
+**Edit** `~/.claude/projects/-Users-user-projects-smart-campaign-composer/memory/stubs-are-approved-before-spec-writer.md`
+
+<details><summary>Change</summary>
+
+Replaced:
+
+````text
+`make spec-lock` stays the user's own step. See [[answer-questions-in-the-closing-message]].
+````
+
+With:
+
+````text
+`make spec-lock` stays the user's own step. See [[answer-questions-in-the-closing-message]].
+
+On 2026-12-02 (work item 11) the user answered my "lock with 11 or 6?" with "Lock with 11". I did not run the target, said that `CLAUDE.md` and the Makefile mark it human only, and gave the one-line block; the user ran `make spec-lock` themselves and did not object. So a terse "lock" is the decision, not a request for me to run it (my reading). See [[derive-the-slack-in-a-test]] for what that question was about.
+````
+
+</details>
+
+**Write** `~/.claude/projects/-Users-user-projects-smart-campaign-composer/memory/derive-the-slack-in-a-test.md` (12 lines)
+
+**Write** `~/.claude/projects/-Users-user-projects-smart-campaign-composer/memory/long-runs-survive-a-restart-in-batches.md` (16 lines)
+
+**Read** `~/.claude/projects/-Users-user-projects-smart-campaign-composer/memory/MEMORY.md`
+
+**Edit** `~/.claude/projects/-Users-user-projects-smart-campaign-composer/memory/MEMORY.md`
+
+<details><summary>Change</summary>
+
+Replaced:
+
+````text
+- [Parallel sessions land on main](parallel-sessions-land-on-main.md) — check main before building shared tooling and right before merging
+````
+
+With:
+
+````text
+- [Parallel sessions land on main](parallel-sessions-land-on-main.md) — check main before building shared tooling and right before merging; when main moved, merge it into the branch (never rebase: the decisions cite commit hashes)
+````
+
+</details>
+
+**Edit** `~/.claude/projects/-Users-user-projects-smart-campaign-composer/memory/MEMORY.md`
+
+<details><summary>Change</summary>
+
+Replaced:
+
+````text
+- [Stubs are approved before spec-writer](stubs-are-approved-before-spec-writer.md) — on a TDD item, show the stubs and wait for a yes; item 6 skipped it
+````
+
+With:
+
+````text
+- [Stubs are approved before spec-writer](stubs-are-approved-before-spec-writer.md) — on a TDD item, show the stubs and wait for a yes; item 6 skipped it; `make spec-lock` is the user's to run even after "lock"
+- [Derive the slack in a test](derive-the-slack-in-a-test.md) — the user refused "115 a second" for a cap of 100: derive the bound, measure the noise, log the figures
+- [Long runs survive a restart in batches](long-runs-survive-a-restart-in-batches.md) — a restart kills background commands and moves the scratchpad; resumable foreground batches; in zsh `kill $(jobs -p)` does nothing
+````
+
+</details>
+
+**Bash**: Final check: the branch and main are at the same commit with a clean tree, and list what this worktree's running stack holds
+
+````bash
+LC_ALL=C git status --short; LC_ALL=C git log --oneline -1; LC_ALL=C git log --oneline -1 main; docker compose ps --format '{{.Service}} {{.State}} {{.Ports}}'; curl -s http://localhost:8011/api/campaigns | python3 -c 'import sys,json; d=json.load(sys.stdin); rows=d if isinstance(d,list) else d.get("campaigns", d); [print("campaign", c["id"], c["status"], "-", c["brief"][:60]) for c in rows]'
+````
+
+<details><summary>Result (8 lines)</summary>
+
+````text
+8138f28 docs: export the worker session (work item 11)
+8138f28 docs: export the worker session (work item 11)
+api running 
+db running 5432/tcp
+mockprovider running 
+web running 127.0.0.1:8011->80/tcp
+worker running 
+campaign 1 completed - Son 30 günde sepetine ürün ekleyip alışveriş yapmayan İstanb
+````
+
+</details>
+
+Work item 11 is done and on `main` (`8138f28`, fast-forwarded, not pushed). `make test` is green on the merged tree, and a campaign to all 5,000 seeded users completed with zero duplicates at the provider.
+
+On your last message: there was no subagent running. It was a background run breaking guards on purpose, and the session restart stopped it at 18 of 32; I resumed it and it finished.
+
+#### What was verified
+
+- **Spec tests:** the 13 locked tests (194 cases) passed on the first run of the implementation and are unchanged since the red commit. Stubs `1d9eca5`, red `ecb471b`, green `4107feb`.
+- **Broken guards:** 32 guards broken one at a time each failed a test: 25 a locked spec test, 7 only one of the 12 ordinary tests I added. The race detector found nothing.
+- **5,000-user campaign, default failure rates, final code:**
+
+| | Result |
+|---|---|
+| Time from approval to completed | 52.2 s |
+| Messages to send | 8,002 |
+| Sent / rejected / gave up | 7,929 / 72 / 1 |
+| Most deliveries to one recipient | 1 on both channels |
+| Duplicates the idempotency key absorbed | 166 |
+| Provider requests vs. attempts in the rows | 4,680 = 4,680 email, 4,216 = 4,216 SMS |
+| Peak requests in one second | 100 on both channels |
+
+- **Pace in the chaos test:** SMS needed 1.51 of the allowance of 11, email 1.27.
+- **Real container:** `docker compose stop worker` took 0.23 s and exited 0.
+- **Merged frontend:** the example brief ran to completion in 7.2 s on the merged stack, and the page shows the delivery with no console errors.
+
+#### What the review changed
+
+- **Claim query:** it sorted every waiting row on each claim. At 400,000 rows that was a full scan and a 12.5 MB sort on disk; it now reads 50 rows from the index.
+- **Connection tuning:** removed. It measured as doing nothing (21 connections for 2,000 requests with it and without).
+- **`gave_up` may still be delivered:** in the 5,000-user run one email was delivered but its answer was lost on all five attempts. `docs/API.md` and the plan's limitations now say so.
+- **Smaller fixes:** a test for a message that cannot be prepared, and one error line a second instead of ten when the database is down.
+
+#### Things to know
+
+- **Database reset:** the migration was edited in place (`completed_at`, one index), so any stack with an older volume needs `make reset` once. The item 15 session's stack on 8015 is one.
+- **Stale contract row:** `docs/API.md` still lists "Email preview: a placeholder layout, item 15" as a difference. Item 15 is done, but I left the row because it belongs to that session.
+- **My stack:** still up on http://localhost:8011 with one completed campaign (the example brief).
+- **Spec-writer:** it cannot overwrite a file, even its own, so its description now says to copy, delete and diff.
+- **Not checked:** the timing-based tests have only run on this machine, not on the CI runner.
+
+#### One decision is yours
+
+A message gets 5 attempts, used up in about 8 seconds on average and 15 at most. If the provider is down for longer, every message the worker takes during the outage ends as `gave_up`, and nothing sends them again. The demo is unaffected because the mock provider is always up. Eight attempts would ride out about a minute on average, but a locked policy test pins the 5, so it needs your approved fix and a re-lock. For now the limit is written into the decisions and the known limitations.
+
+Do you want to keep 5 attempts, or move to 8?
+
+## Prompt 8 (02 Dec 11:23 UTC)
+
+Move to 8 just to have a more reliable mechanism incase of a downtime on the provider side
+
+### Claude
+
+**Plan**
+
+- [ ] Show which locked cases pin five attempts
+- [ ] User removes the policy test's lock line
+- [ ] Spec-writer changes the default-policy cases
+- [ ] Diff, vet and see red; user re-locks
+- [ ] Set eight attempts and update the docs
+- [ ] Re-run make test and the 5,000-user campaign
+- [ ] Re-export the session and merge to main
+
+**Bash**: In a scratch copy, set the default to eight attempts and run the locked policy tests to see exactly which cases pin five; then list every doc and code line that says five
+
+````bash
+NEW="/private/tmp/claude-501/-Users-user-projects-smart-campaign-composer--claude-worktrees-work-item-11-docker-b0ce5f/d7c2e8ad-356d-4efe-bd47-e401571b1f32/scratchpad"; LC_ALL=C git status --short; LC_ALL=C git log --oneline -1; cp internal/sender/policy_spec_test.go "$NEW/policy_spec_test.locked.go"; rm -rf "$NEW/eight" && mkdir -p "$NEW/eight" && cp -R go.mod go.sum internal migrations cmd "$NEW/eight/" && python3 - "$NEW/eight/internal/sender/policy.go" <<'EOF'
+import sys
+p = sys.argv[1]; s = open(p).read()
+old = "var DefaultPolicy = Policy{MaxAttempts: 5, Base: time.Second, Cap: time.Minute}"
+assert s.count(old) == 1
+open(p, "w").write(s.replace(old, old.replace("MaxAttempts: 5", "MaxAttempts: 8")))
+EOF
+echo '--- the locked policy spec against eight attempts, in a scratch copy ---'; (cd "$NEW/eight" && go test -count=1 ./internal/sender/ 2>&1 | grep -E '^\s*--- FAIL|^(ok|FAIL)\s' | sed 's/^ *//' | cut -c1-170); echo '--- every place the docs and code say five ---'; grep -n -i -E 'five attempts|5 attempts|MaxAttempts: 5|five times|its five|Five attempts' --include='*.md' --include='*.go' -r . 2>/dev/null | grep -v '^./ai-sessions/' | grep -v '_spec_test.go' | cut -c1-190
+````
+
+<details><summary>Result (32 lines)</summary>
+
+````text
+8138f28 docs: export the worker session (work item 11)
+--- the locked policy spec against eight attempts, in a scratch copy ---
+--- FAIL: TestNextWithDefaultPolicyGivesAMessageFiveAttempts (0.00s)
+--- FAIL: TestNextWithDefaultPolicyGivesAMessageFiveAttempts/a_500_on_attempt_5_is_Failed_with_GaveUp (0.00s)
+--- FAIL: TestNextWithDefaultPolicyGivesAMessageFiveAttempts/no_answer_on_attempt_5_is_Failed_with_GaveUp (0.00s)
+--- FAIL: TestNextWithDefaultPolicyGivesAMessageFiveAttempts/a_429_on_attempt_6,_above_MaxAttempts,_is_Failed_with_GaveUp (0.00s)
+FAIL	github.com/bercats/smart-campaign-composer/internal/sender	0.521s
+--- every place the docs and code say five ---
+DECISIONS.md:26:| [12](#12-retry-policy) | Retry policy | By outcome: 429 honours `Retry-After`; 5xx, timeouts and network errors back off exponentially with full jitter; any other 4xx fails
+DECISIONS.md:403:- **A message that gave up was delivered.** The provider's ledger has 4,161 email deliveries for 4,160 `sent` rows: message 6918 was delivered on an attempt whose answer was
+DECISIONS.md:423:Starting values are 5 attempts, a 1 s base and a 60 s cap. The policy is a pure function that returns a delay; the delay is stored as `next_attempt_at` using the database cl
+DECISIONS.md:429:Two costs seen in item 11. The five attempts are used up in about 8 seconds on average and 15 at most, since the waits are at most 1, 2, 4 and 8 seconds. A provider that is 
+internal/sender/policy.go:50:var DefaultPolicy = Policy{MaxAttempts: 5, Base: time.Second, Cap: time.Minute}
+internal/sender/sender_test.go:226:	w := specRun(t, pool, sender.Config{ProviderURL: server.URL, Policy: sender.Policy{MaxAttempts: 5, Base: 20 * time.Millisecond, Cap: 50 * time.Millisecond
+internal/sender/sender_test.go:262:		Policy: sender.Policy{MaxAttempts: 5, Base: 20 * time.Millisecond, Cap: 50 * time.Millisecond}})
+internal/sender/sender_test.go:341:	w := specRun(t, pool, sender.Config{ProviderURL: server.URL, Policy: sender.Policy{MaxAttempts: 5, Base: 20 * time.Millisecond, Cap: 5 * time.Second}})
+docs/API.md:196:| `gave_up` | Every attempt failed: the provider throttled it, answered with a server error or did not answer, five times. The message may still have reached the person, beca
+docs/PLAN.md:483:  - Starting values: 5 attempts, base 1 s, cap 60 s.
+docs/PLAN.md:739:- A provider that is down. A message uses its five attempts in about 8 seconds on average and 15 at most, so an outage longer than that fails the messages the worker 
+… (cut; 32 lines in total)
+````
+
+</details>
+
+**ListAgents**
+
+<details><summary>Result (15 lines)</summary>
+
+````text
+This session is Work item 11 with Docker planning [ce0d75] — the name other sessions use to message it (it is not listed below; a message to it would be a message to yourself).
+
+Peer sessions (12):
+  Regeneration and race condition questions [90e44f]  ·  interactive  ·  idle  ·  Claude Desktop session  ·  started 22h ago
+  Work item 13 design review [13782a]  ·  interactive  ·  idle  ·  Claude Desktop session  ·  started 2d ago
+  Work item 10 [79184c]  ·  interactive  ·  idle  ·  Claude Desktop session  ·  started 17h ago
+  Work item 7 [3dc6f8]  ·  interactive  ·  idle  ·  Claude Desktop session  ·  started 23h ago
+  Work item 5 from PLAN.md [ae2aef]  ·  interactive  ·  idle  ·  Claude Desktop session  ·  started 1d ago
+  Work item 6 from PLAN.md [882ecf]  ·  interactive  ·  idle  ·  Claude Desktop session  ·  started 1d ago
+  Phantom rule generation for unknown cities [f49ede]  ·  interactive  ·  idle  ·  Claude Desktop session  ·  started 1d ago
+  Work item 4 from PLAN.md [79e46c]  ·  interactive  ·  idle  ·  Claude Desktop session  ·  started 1d ago
+  Work item 9 [fd6481]  ·  interactive  ·  idle  ·  Claude Desktop session  ·  started 19h ago
+  Work item 14 Docker planning [b04a57]  ·  interactive  ·  idle  ·  Claude Desktop session  ·  started 3h ago
+  Work item 15 planning [241693]  ·  interactive  ·  idle  ·  Claude Desktop session  ·  started 2h ago
+  Version check on content regeneration [6321b2]  ·  interactive  ·  idle  ·  Claude Desktop session  ·  started 20h ago
+````
+
+</details>
+
+Moving to 8 needs one step from you first, because the 5 is pinned by a locked test and I cannot touch the lock.
+
+**What 8 attempts buys:** the waits between attempts become at most 1, 2, 4, 8, 16, 32 and 60 seconds, so a message rides out a provider outage of about a minute on average and two at most, instead of 8 and 15 seconds.
+
+**What pins the 5:** I set the default to 8 in a scratch copy and ran the locked policy tests. Exactly three cases fail, all in `TestNextWithDefaultPolicyGivesAMessageFiveAttempts`:
+
+- a 500 on attempt 5 is `gave_up`
+- no answer on attempt 5 is `gave_up`
+- a 429 on attempt 6 is `gave_up`
+
+The test's name says five as well, and one case in the bounds test calls attempt 4 the "last retry". Nothing else in the locked files depends on it.
+
+**The sequence, following the plan's rule for an approved fix to a locked test:**
+
+1. You remove the line for `internal/sender/policy_spec_test.go` from `spec-tests.lock`. The block below does exactly that, or delete the line in an editor.
+2. The spec-writer rewrites those cases for 8 attempts and adds the ceilings of attempts 5 to 7. I diff the file against the locked version and show you the changed cases failing against the current code.
+3. You run `make spec-lock` again.
+4. I set the default to 8, update the plan, decisions and API text, re-run `make test` and the 5,000-user campaign, re-export the session, and merge.
+
+Nothing in the repo has changed yet.
+
+```bash
+sed -i '' '/internal\/sender\/policy_spec_test.go/d' spec-tests.lock
+```
+
+Can you remove that line from `spec-tests.lock` now?
+
+## Prompt 9 (02 Dec 11:27 UTC)
+
+Done, line removed
+
+### Claude
+
+**Bash**: Confirm the lock line is gone and only that line, confirm the saved copy matches the locked version, then delete the now-unlocked file so the spec-writer can write it again
+
+````bash
+NEW="/private/tmp/claude-501/-Users-user-projects-smart-campaign-composer--claude-worktrees-work-item-11-docker-b0ce5f/d7c2e8ad-356d-4efe-bd47-e401571b1f32/scratchpad"; LC_ALL=C git diff -- spec-tests.lock; make verify-spec 2>&1 | grep -E 'not locked|sender|FAILED'; echo '--- copy of the locked version is identical to the file and to the red commit ---'; cmp internal/sender/policy_spec_test.go "$NEW/policy_spec_test.locked.go" && LC_ALL=C git diff --quiet ecb471b -- internal/sender/policy_spec_test.go && echo identical; rm internal/sender/policy_spec_test.go && ls internal/sender/
+````
+
+<details><summary>Result (19 lines)</summary>
+
+````text
+diff --git a/spec-tests.lock b/spec-tests.lock
+index 9a9b5c0..485817a 100644
+--- a/spec-tests.lock
++++ b/spec-tests.lock
+@@ -5,5 +5,4 @@ d04ebd77e13571b53d3bc4ac6bedc7598d9d4210fc8d40aee99a9e2806fd2e03  internal/conte
+ 3eb69b1a5b821c50f1cef10654c8d66f13b71ccbc8f326034bfdc034762042d5  internal/segment/fuzz_spec_test.go
+ 5f7e7f88fdef3bd249e569f585202c13023ef61aa0636cb9bc498427140c45db  internal/segment/query_spec_test.go
+ 0fc3e1335fd4b9721d9a3b648fd1725e2034a0bed813157febed30872c728e8e  internal/segment/segment_spec_test.go
+-492239f24c4f0c6b2edd2ade2f45e936e091da34a98838d5d9fd0634c2a45af9  internal/sender/policy_spec_test.go
+ d28024ee7e92dfb88e2bbaba336e3ca77c5f96b865273edfded9bdddf50e6b4f  internal/sender/worker_spec_test.go
+internal/sender/worker_spec_test.go: OK
+not locked yet: internal/sender/policy_spec_test.go
+--- copy of the locked version is identical to the file and to the red commit ---
+identical
+policy.go
+queue.go
+sender.go
+sender_test.go
+worker_spec_test.go
+````
+
+</details>
+
+*Progress note:* The lock change is done, and the old file is deleted (with a copy kept for the diff); I'm asking the spec-writer to regenerate it with the default-policy cases, eight attempts.
+
+**SendMessage** `{"to": "a056a36a18bea93d5", "summary": "Policy spec: default policy now eight attempts", "message": "An approved change to policy_spec_test.go: the default policy now gives a message eight attempts, `
+
+<details><summary>Result (1 lines)</summary>
+
+````text
+{"success":false,"message":"Agent \"a056a36a18bea93d5\" could not be resumed: No transcript found for agent ID: a056a36a18bea93d5. If you read this id in a message from another Claude Code process (e.g. the lead's subagent, seen from a teammate pane), it never ran in this session — reply through \"team-lead\" or the session that sent it instead of the raw id."}
+````
+
+</details>
+
+*Progress note:* The earlier spec-writer run can't be resumed after the session restart, so I'm starting a fresh one with the locked file's text and the same change request.
+
+**Bash**: Print the part of the locked policy spec file that changes, to quote it exactly in the brief
+
+````bash
+cat "/private/tmp/claude-501/-Users-user-projects-smart-campaign-composer--claude-worktrees-work-item-11-docker-b0ce5f/d7c2e8ad-356d-4efe-bd47-e401571b1f32/scratchpad/policy_spec_test.locked.go" | sed -n 120,175p
+````
+
+<details><summary>Result (56 lines)</summary>
+
+````text
+}
+	}
+}
+
+func TestNextWithDefaultPolicyGivesAMessageFiveAttempts(t *testing.T) {
+	cases := []struct {
+		name    string
+		status  int
+		attempt int
+		want    string
+		reason  string
+	}{
+		{"a 500 on attempt 1 is a Retry", 500, 1, sender.Retry, ""},
+		{"a 500 on attempt 4, the last below MaxAttempts, is a Retry", 500, 4, sender.Retry, ""},
+		{"a 500 on attempt 5 is Failed with GaveUp", 500, 5, sender.Failed, sender.GaveUp},
+		{"no answer on attempt 4 is a Retry", 0, 4, sender.Retry, ""},
+		{"no answer on attempt 5 is Failed with GaveUp", 0, 5, sender.Failed, sender.GaveUp},
+		{"a 429 on attempt 6, above MaxAttempts, is Failed with GaveUp", 429, 6, sender.Failed, sender.GaveUp},
+		{"a 200 on attempt 5 is Sent", 200, 5, sender.Sent, ""},
+		{"a 400 on attempt 1 is Failed with Rejected", 400, 1, sender.Failed, sender.Rejected},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := sender.DefaultPolicy.Next(sender.Outcome{Status: c.status}, c.attempt, specPolicyRandom(0.5))
+			if got.Status != c.want || got.Reason != c.reason {
+				t.Errorf("DefaultPolicy.Next(status %d, attempt %d) = %+v, want Status %q and Reason %q", c.status, c.attempt, got, c.want, c.reason)
+			}
+		})
+	}
+}
+… (cut; 56 lines in total)
+````
+
+</details>
+
+**Agent** (spec-writer): Rewrite policy spec for eight attempts
+
+<details><summary>Prompt</summary>
+
+````text
+Write one spec test file again, with one approved change. Everything you may rely on is in this prompt.
+
+File to write, in one Write: `~/projects/smart-campaign-composer/.claude/worktrees/work-item-11-docker-b0ce5f/internal/sender/policy_spec_test.go`
+
+The file was locked by checksum. The human approved a change to the contract, removed the file's line from the lock, and the file is deleted, so the path is free. Below is the text it had. Write it again character for character, tabs for indentation as shown, apart from the changes listed after it. I keep a copy and will diff the two, so any other difference is a mistake. Do not write any other file.
+
+## The change to the contract
+
+Only this value changes. The rest of the package's contract (types, `Policy.Next` and its doc comment) is exactly what the file below already tests.
+
+```
+var DefaultPolicy = Policy{MaxAttempts: 8, Base: time.Second, Cap: time.Minute}
+    DefaultPolicy is what the worker runs with.
+```
+
+It was `MaxAttempts: 5`. Why: with five attempts the waits are at most 1, 2, 4 and 8 seconds, so a provider that is down for longer than about a quarter of a minute fails every message the worker takes meanwhile. With eight the waits are at most 1, 2, 4, 8, 16, 32 and 60 seconds, which rides out an outage of about a minute on average.
+
+For reference, the rule of `Next` that these cases rest on: a 2xx is Sent on any attempt; 429, a 5xx and no answer (Status 0) are Failed with GaveUp when attempt is MaxAttempts or above, and below it a Retry whose Delay, without a Retry-After, is `time.Duration(random() × float64(ceiling))` with `ceiling = min(Cap, Base × 2^(attempt-1))`; every other status is Failed with Rejected.
+
+## The changes to make
+
+1. `TestNextWithDefaultPolicyGivesAMessageFiveAttempts` becomes `TestNextWithDefaultPolicyGivesAMessageEightAttempts`, with the same eight kinds of case moved to the new boundary, in this order:
+   - a 500 on attempt 1 is a Retry
+   - a 500 on attempt 7, the last below MaxAttempts, is a Retry
+   - a 500 on attempt 8 is Failed with GaveUp
+   - no answer on attempt 7 is a Retry
+   - no answer on attempt 8 is Failed with GaveUp
+   - a 429 on attempt 9, above MaxAttempts, is Failed with GaveUp
+   - a 200 on attempt 8 is Sent
+   - a 400 on attempt 1 is Failed with Rejected
+
+   The names of the cases follow the pattern of the old ones with the new numbers. The loop below the table stays as it is.
+
+2. In `TestNextDelayStaysWithinItsBoundsOnEachAttempt`, the DefaultPolicy cases at the end of the table. Attempts 1 to 3 stay as they are. Attempt 4 keeps its ceiling of 8 seconds but is no longer "its last retry", so its name becomes `"DefaultPolicy attempt 4: 8 s"`. After it add three cases: attempt 5 with 16 seconds, attempt 6 with 32 seconds, and attempt 7, its last retry, where Base times 64 is above Cap, so the ceiling is Cap, a minute (`time.Minute`). Name them in the pattern of the others.
+
+3. Nothing else. `TestNextHonoursRetryAfterAndCapsIt` has three DefaultPolicy cases on attempts 1, 1 and 4, all below eight, and they stay exactly as they are. `specPolicyFixed` and every case on a policy of the file's own stay exactly as they are.
+
+The code under test still has five attempts when the file is first run, so the cases that tell eight from five will fail on their assertions against it: the Retry on attempt 7 and the bounds on attempts 5, 6 and 7. That is the intended red.
+
+## The file as it was
+
+```go
+package sender_test
+
+import (
+	"fmt"
+	"math"
+	"testing"
+	"time"
+
+	"github.com/bercats/smart-campaign-composer/internal/sender"
+)
+
+// specPolicyFixed is the policy most of these tests use. Its backoff ceilings are 100 ms, 200 ms,
+// 400 ms and 800 ms on attempts 1 to 4, and Cap, 1 s, from attempt 5 on.
+var specPolicyFixed = sender.Policy{MaxAttempts: 8, Base: 100 * time.Millisecond, Cap: time.Second}
+
+// specPolicyRandoms are the values the injected random source is fixed at: both ends of [0, 1)
+// and two in between.
+var specPolicyRandoms = []float64{0, 0.25, 0.5, math.Nextafter(1, 0)}
+
+// specPolicyRandom is an injected random source that always returns v.
+func specPolicyRandom(v float64) func() float64 {
+	return func() float64 { return v }
+}
+
+// specPolicyBackoff requires p.Next(o, attempt, random) to be a Retry with full jitter under
+// ceiling, for each of specPolicyRandoms: Delay is time.Duration(random() × float64(ceiling)),
+// so at least 0 and below ceiling.
+func specPolicyBackoff(t *testing.T, p sender.Policy, o sender.Outcome, attempt int, ceiling time.Duration) {
+	t.Helper()
+	for _, r := range specPolicyRandoms {
+		got := p.Next(o, attempt, specPolicyRandom(r))
+		if got.Status != sender.Retry || got.Reason != "" {
+			t.Errorf("Next(%+v, attempt %d) = %+v, want a Retry without a Reason", o, attempt, got)
+			continue
+		}
+		if got.Delay < 0 || got.Delay >= ceiling {
+			t.Errorf("Next(%+v, attempt %d) with random() = %v: Delay %v, want at least 0 and below the ceiling %v", o, attempt, r, got.Delay, ceiling)
+		}
+		if want := time.Duration(r * float64(ceiling)); got.Delay != want {
+			t.Errorf("Next(%+v, attempt %d) with random() = %v: Delay %v, want %v, random() × the ceiling %v", o, attempt, r, got.Delay, want, ceiling)
+		}
+	}
+}
+
+func TestNextGivesTheActionForEachOutcomeAndAttempt(t *testing.T) {
+	const (
+		sent = iota
+		again
+		rejected
+	)
+	statuses := []struct {
+		name   string
+		status int
+		kind   int
+	}{
+		{"no answer", 0, again},
+		{"100, a 1xx", 100, rejected},
+		{"199, the last status below 2xx", 199, rejected},
+		{"200, the first 2xx", 200, sent},
+		{"201", 201, sent},
+		{"204", 204, sent},
+		{"299, the last 2xx", 299, sent},
+		{"300, the first status above 2xx", 300, rejected},
+		{"304, a 3xx", 304, rejected},
+		{"399, the last 3xx", 399, rejected},
+		{"400, the first 4xx", 400, rejected},
+		{"401", 401, rejected},
+		{"404", 404, rejected},
+		{"422", 422, rejected},
+		{"428, the status below 429", 428, rejected},
+		{"429", 429, again},
+		{"430, the status above 429", 430, rejected},
+		{"499, the last 4xx", 499, rejected},
+		{"500, the first 5xx", 500, again},
+		{"502", 502, again},
+		{"503", 503, again},
+		{"504", 504, again},
+		{"599, the last 5xx", 599, again},
+		{"600, the first status above 5xx", 600, rejected},
+	}
+	p := specPolicyFixed
+	attempts := []struct {
+		name    string
+		attempt int
+	}{
+		{"the first attempt", 1},
+		{"the second attempt", 2},
+		{"the last attempt below MaxAttempts", p.MaxAttempts - 1},
+		{"attempt MaxAttempts", p.MaxAttempts},
+		{"the first attempt above MaxAttempts", p.MaxAttempts + 1},
+		{"an attempt far above MaxAttempts", 1000},
+	}
+	for _, s := range statuses {
+		for _, a := range attempts {
+			want, rule := sender.Action{Status: sender.Sent}, "is Sent"
+			switch {
+			case s.kind == rejected:
+				want, rule = sender.Action{Status: sender.Failed, Reason: sender.Rejected}, "is Failed with Rejected"
+			case s.kind == again && a.attempt >= p.MaxAttempts:
+				want, rule = sender.Action{Status: sender.Failed, Reason: sender.GaveUp}, "is Failed with GaveUp"
+			case s.kind == again:
+				want, rule = sender.Action{Status: sender.Retry}, "is a Retry"
+			}
+			t.Run(fmt.Sprintf("%s on %s %s", s.name, a.name, rule), func(t *testing.T) {
+				got := p.Next(sender.Outcome{Status: s.status}, a.attempt, specPolicyRandom(0.5))
+				if got.Status != want.Status || got.Reason != want.Reason {
+					t.Fatalf("Next(status %d, attempt %d) = %+v, want Status %q and Reason %q", s.status, a.attempt, got, want.Status, want.Reason)
+				}
+				if want.Status == sender.Retry {
+					// The exact Delay of a Retry is the subject of the tests below.
+					if got.Delay < 0 || got.Delay > p.Cap {
+						t.Errorf("Next(status %d, attempt %d): Delay %v, want from 0 to Cap %v", s.status, a.attempt, got.Delay, p.Cap)
+					}
+					return
+				}
+				if got.Delay != 0 {
+					t.Errorf("Next(status %d, attempt %d): Delay %v, want 0 with Status %q", s.status, a.attempt, got.Delay, got.Status)
+				}
+			})
+		}
+	}
+}
+
+func TestNextWithDefaultPolicyGivesAMessageFiveAttempts(t *testing.T) {
+	cases := []struct {
+		name    string
+		status  int
+		attempt int
+		want    string
+		reason  string
+	}{
+		{"a 500 on attempt 1 is a Retry", 500, 1, sender.Retry, ""},
+		{"a 500 on attempt 4, the last below MaxAttempts, is a Retry", 500, 4, sender.Retry, ""},
+		{"a 500 on attempt 5 is Failed with GaveUp", 500, 5, sender.Failed, sender.GaveUp},
+		{"no answer on attempt 4 is a Retry", 0, 4, sender.Retry, ""},
+		{"no answer on attempt 5 is Failed with GaveUp", 0, 5, sender.Failed, sender.GaveUp},
+		{"a 429 on attempt 6, above MaxAttempts, is Failed with GaveUp", 429, 6, sender.Failed, sender.GaveUp},
+		{"a 200 on attempt 5 is Sent", 200, 5, sender.Sent, ""},
+		{"a 400 on attempt 1 is Failed with Rejected", 400, 1, sender.Failed, sender.Rejected},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := sender.DefaultPolicy.Next(sender.Outcome{Status: c.status}, c.attempt, specPolicyRandom(0.5))
+			if got.Status != c.want || got.Reason != c.reason {
+				t.Errorf("DefaultPolicy.Next(status %d, attempt %d) = %+v, want Status %q and Reason %q", c.status, c.attempt, got, c.want, c.reason)
+			}
+		})
+	}
+}
+
+func TestNextDelayStaysWithinItsBoundsOnEachAttempt(t *testing.T) {
+	exact := sender.Policy{MaxAttempts: 8, Base: 125 * time.Millisecond, Cap: time.Second}
+	above := sender.Policy{MaxAttempts: 8, Base: 2 * time.Second, Cap: time.Second}
+	cases := []struct {
+		name    string
+		policy  sender.Policy
+		attempt int
+		ceiling time.Duration
+	}{
+		{"attempt 1: the ceiling is Base", specPolicyFixed, 1, 100 * time.Millisecond},
+		{"attempt 2: Base doubled", specPolicyFixed, 2, 200 * time.Millisecond},
+		{"attempt 3: Base times 4", specPolicyFixed, 3, 400 * time.Millisecond},
+		{"attempt 4: Base times 8, the last ceiling below Cap", specPolicyFixed, 4, 800 * time.Millisecond},
+		{"attempt 5: Base times 16 is above Cap, so Cap", specPolicyFixed, 5, time.Second},
+		{"attempt 6: Cap", specPolicyFixed, 6, time.Second},
+		{"attempt 7, the last below MaxAttempts: Cap", specPolicyFixed, 7, time.Second},
+		{"one doubling below a Cap that is reached exactly", exact, 3, 500 * time.Millisecond},
+		{"Base times 8 is exactly Cap", exact, 4, time.Second},
+		{"the attempt after Cap was reached exactly: Cap", exact, 5, time.Second},
+		{"a Base above Cap: Cap on the first attempt", above, 1, time.Second},
+		{"DefaultPolicy attempt 1: 1 s", sender.DefaultPolicy, 1, time.Second},
+		{"DefaultPolicy attempt 2: 2 s", sender.DefaultPolicy, 2, 2 * time.Second},
+		{"DefaultPolicy attempt 3: 4 s", sender.DefaultPolicy, 3, 4 * time.Second},
+		{"DefaultPolicy attempt 4, its last retry: 8 s", sender.DefaultPolicy, 4, 8 * time.Second},
+	}
+	// Each outcome that can be tried again backs off the same way.
+	outcomes := []sender.Outcome{{Status: 0}, {Status: 429}, {Status: 500}, {Status: 503}}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			for _, o := range outcomes {
+				specPolicyBackoff(t, c.policy, o, c.attempt, c.ceiling)
+			}
+		})
+	}
+}
+
+func TestNextCeilingNeverPassesCapAndNeverOverflows(t *testing.T) {
+	// With this Base, Base × 2^(attempt-1) is above Cap from attempt 5 on and no longer fits
+	// 64 bits from attempt 38 on.
+	p := sender.Policy{MaxAttempts: math.MaxInt, Base: 100 * time.Millisecond, Cap: time.Second}
+	var attempts []int
+	for attempt := 5; attempt <= 200; attempt++ {
+		attempts = append(attempts, attempt)
+	}
+	attempts = append(attempts, 1000, 1<<16, math.MaxInt32, math.MaxInt-1)
+	for _, attempt := range attempts {
+		specPolicyBackoff(t, p, sender.Outcome{Status: 503}, attempt, p.Cap)
+		if t.Failed() {
+			t.Fatalf("attempt %d: the ceiling must be Cap, %v, from attempt 5 on, however large the attempt is", attempt, p.Cap)
+		}
+	}
+}
+
+func TestNextHonoursRetryAfterAndCapsIt(t *testing.T) {
+	// The backoff ceilings of this policy are 100 ms, 200 ms, 400 ms and 800 ms on attempts 1 to 4.
+	p := sender.Policy{MaxAttempts: 5, Base: 100 * time.Millisecond, Cap: 10 * time.Second}
+	retry := func(d time.Duration) sender.Action { return sender.Action{Status: sender.Retry, Delay: d} }
+	gaveUp := sender.Action{Status: sender.Failed, Reason: sender.GaveUp}
+
+	cases := []struct {
+		name       string
+		policy     sender.Policy
+		status     int
+		retryAfter time.Duration
+		attempt    int
+		want       sender.Action
+	}{
+		{"a Retry-After below Cap is the Delay as it is", p, 429, time.Second, 1, retry(time.Second)},
+		{"it is not shortened to the backoff ceiling of the attempt", p, 429, 5 * time.Second, 1, retry(5 * time.Second)},
+		{"it is not lengthened to the backoff of the attempt", p, 429, time.Millisecond, 4, retry(time.Millisecond)},
+		{"the shortest Retry-After above 0 is honoured", p, 429, 1, 1, retry(1)},
+		{"one nanosecond below Cap is the Delay as it is", p, 429, p.Cap - 1, 2, retry(p.Cap - 1)},
+		{"a Retry-After equal to Cap is the Delay", p, 429, p.Cap, 2, retry(p.Cap)},
+		{"one nanosecond above Cap is capped", p, 429, p.Cap + 1, 2, retry(p.Cap)},
+		{"an hour is capped", p, 429, time.Hour, 3, retry(p.Cap)},
+		{"on the last attempt below MaxAttempts it is still a Retry", p, 429, 2 * time.Second, 4, retry(2 * time.Second)},
+		{"on attempt MaxAttempts the message is Failed with GaveUp whatever Retry-After says", p, 429, 2 * time.Second, 5, gaveUp},
+		{"above MaxAttempts likewise", p, 429, 2 * time.Second, 6, gaveUp},
+		{"a 200 with a Retry-After is Sent, without a Delay", p, 200, 2 * time.Second, 1, sender.Action{Status: sender.Sent}},
+		{"a 400 with a Retry-After is Failed with Rejected, without a Delay", p, 400, 2 * time.Second, 1, sender.Action{Status: sender.Failed, Reason: sender.Rejected}},
+		{"DefaultPolicy honours a Retry-After of one second", sender.DefaultPolicy, 429, time.Second, 1, retry(time.Second)},
+		{"DefaultPolicy honours one of a minute, its Cap", sender.DefaultPolicy, 429, time.Minute, 1, retry(time.Minute)},
+		{"DefaultPolicy caps a longer one at a minute", sender.DefaultPolicy, 429, 61 * time.Second, 4, retry(time.Minute)},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			o := sender.Outcome{Status: c.status, RetryAfter: c.retryAfter}
+			// Whatever the random source returns: a Retry-After is not jittered.
+			for _, r := range specPolicyRandoms {
+				if got := c.policy.Next(o, c.attempt, specPolicyRandom(r)); got != c.want {
+					t.Errorf("Next(%+v, attempt %d) with random() = %v is %+v, want %+v", o, c.attempt, r, got, c.want)
+				}
+			}
+		})
+	}
+
+	ignored := []struct {
+		name       string
+		status     int
+		retryAfter time.Duration
+		attempt    int
+		ceiling    time.Duration
+	}{
+		{"a 429 without a Retry-After backs off", 429, 0, 1, 100 * time.Millisecond},
+		{"a 429 without a Retry-After backs off on a later attempt too", 429, 0, 3, 400 * time.Millisecond},
+		{"a 500 with a Retry-After backs off: only that of a 429 is honoured", 500, 3 * time.Second, 1, 100 * time.Millisecond},
+		{"a 503 with a Retry-After backs off", 503, 3 * time.Second, 2, 200 * time.Millisecond},
+	}
+	for _, c := range ignored {
+		t.Run(c.name, func(t *testing.T) {
+			specPolicyBackoff(t, p, sender.Outcome{Status: c.status, RetryAfter: c.retryAfter}, c.attempt, c.ceiling)
+		})
+	}
+}
+```
+
+In your reply, list every line you changed or added, and nothing you did not.
+````
+
+</details>
+
+<details><summary>Result (6 lines)</summary>
+
+````text
+Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)
+agentId: a71980539d3447d8d (internal ID - do not mention to user. Use SendMessage with to: 'a71980539d3447d8d', summary: '<5-10 word recap>' to continue this agent.)
+The agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives — do not report, assume, or predict them; continue other work or respond to the user in the meantime.
+Do not duplicate this agent's work — avoid working with the same files or topics it is using.
+output_file: /private/tmp/claude-501/-Users-user-projects-smart-campaign-composer--claude-worktrees-work-item-11-docker-b0ce5f/d7c2e8ad-356d-4efe-bd47-e401571b1f32/tasks/a71980539d3447d8d.output
+Do NOT Read or tail this file via the shell tool — it is the full subagent JSONL transcript and reading it will overflow your context. If the user asks for progress, say the agent is still running; you'll get a completion notification.
+````
+
+</details>
+
+The lock line is confirmed gone (only that line changed), and a spec-writer is rewriting the policy spec file now.
+
+The run that wrote the original file could not be resumed after the session restart, so this is a fresh spec-writer run. It was given the locked file's text and the change (default policy: eight attempts), and no implementation. I kept a copy of the locked version to diff against.
+
+Until it finishes, `internal/sender/policy_spec_test.go` does not exist, so please hold off on `make spec-lock`. When it lands I will diff it, vet it, run it against the current five-attempt code to show the changed cases failing, and then ask you to lock.
+
+## Prompt 10 (02 Dec 11:29 UTC)
+
+*Ran in the terminal:*
+
+````bash
+sed -i '' '/internal\/sender\/policy_spec_test.go/d' spec-tests.lock
+````
+
+<details><summary>Result</summary>
+
+````text
+[No output was captured. The command ran in the terminal pane (tab 0); if it should have printed something, use read_terminal with tab_id "0" to check.]
+````
+
+</details>
+
+### Claude
+
+**Bash**: Confirm the lock file lost only the one line after the command ran a second time, and see whether the rewritten file has arrived
+
+````bash
+LC_ALL=C git diff --stat -- spec-tests.lock | tail -1; LC_ALL=C git diff -- spec-tests.lock | grep '^[-+][0-9a-f]'; echo "(one removed line above = only the policy test's line is gone)"; wc -l < spec-tests.lock; ls internal/sender/
+````
+
+<details><summary>Result (9 lines)</summary>
+
+````text
+1 file changed, 1 deletion(-)
+-492239f24c4f0c6b2edd2ade2f45e936e091da34a98838d5d9fd0634c2a45af9  internal/sender/policy_spec_test.go
+(one removed line above = only the policy test's line is gone)
+       8
+policy.go
+queue.go
+sender.go
+sender_test.go
+worker_spec_test.go
+````
+
+</details>
+
+That second run changed nothing: the line was already gone, so the command had nothing to delete. The lock file still differs from the red commit by exactly that one line, and the other eight entries are intact.
+
+The spec-writer is still working, so `internal/sender/policy_spec_test.go` has not been written back yet. Nothing is needed from you until I show you the diff and the red run.
+
+**Plan**
+
+- [x] Spec-writer changes the default-policy cases
+- [ ] Diff, vet and see red against five attempts
+- [ ] User re-locks the policy spec
+- [ ] Set eight attempts and update the docs
+- [ ] Re-run make test and the 5,000-user campaign
+- [ ] Re-export the session and merge to main
+
+**Bash**: Format-check and vet the rewritten policy spec, diff it against the locked version, and run it against the current five-attempt code to see which cases fail
+
+````bash
+NEW="/private/tmp/claude-501/-Users-user-projects-smart-campaign-composer--claude-worktrees-work-item-11-docker-b0ce5f/d7c2e8ad-356d-4efe-bd47-e401571b1f32/scratchpad"; echo '---GOFMT---'; gofmt -l internal/sender; echo '---VET---'; go vet ./internal/sender/ && go vet -tags integration ./internal/sender/ && echo VET_OK; echo '---DIFF locked -> new---'; diff -u "$NEW/policy_spec_test.locked.go" internal/sender/policy_spec_test.go | sed '1,2d'; echo "diff exit: ${PIPESTATUS[0]}"; echo '---RED: the new file against the code that still has five attempts---'; go test -count=1 -v ./internal/sender/ > "$NEW/red-eight.txt" 2>&1; echo "exit $?"; grep -E '^\s*--- FAIL' "$NEW/red-eight.txt" | sed 's/^ *//' | cut -c1-160; echo "top-level: $(grep -c -E '^--- PASS' "$NEW/red-eight.txt") pass, $(grep -c -E '^--- FAIL' "$NEW/red-eight.txt") fail; cases: $(grep -c -E '^\s+--- PASS' "$NEW/red-eight.txt") pass, $(grep -c -E '^\s+--- FAIL' "$NEW/red-eight.txt") fail; panics: $(grep -c -i panic "$NEW/red-eight.txt")"; grep -E 'policy_spec_test.go:[0-9]+:' "$NEW/red-eight.txt" | sed 's/^ *//' | cut -c1-200 | sort -u | head -8
+````
+
+<details><summary>Result (63 lines)</summary>
+
+````text
+---GOFMT---
+---VET---
+VET_OK
+---DIFF locked -> new---
+@@ -121,7 +121,7 @@
+ 	}
+ }
+ 
+-func TestNextWithDefaultPolicyGivesAMessageFiveAttempts(t *testing.T) {
++func TestNextWithDefaultPolicyGivesAMessageEightAttempts(t *testing.T) {
+ 	cases := []struct {
+ 		name    string
+ 		status  int
+@@ -130,12 +130,12 @@
+ 		reason  string
+ 	}{
+ 		{"a 500 on attempt 1 is a Retry", 500, 1, sender.Retry, ""},
+-		{"a 500 on attempt 4, the last below MaxAttempts, is a Retry", 500, 4, sender.Retry, ""},
+-		{"a 500 on attempt 5 is Failed with GaveUp", 500, 5, sender.Failed, sender.GaveUp},
+-		{"no answer on attempt 4 is a Retry", 0, 4, sender.Retry, ""},
+-		{"no answer on attempt 5 is Failed with GaveUp", 0, 5, sender.Failed, sender.GaveUp},
+-		{"a 429 on attempt 6, above MaxAttempts, is Failed with GaveUp", 429, 6, sender.Failed, sender.GaveUp},
+-		{"a 200 on attempt 5 is Sent", 200, 5, sender.Sent, ""},
++		{"a 500 on attempt 7, the last below MaxAttempts, is a Retry", 500, 7, sender.Retry, ""},
++		{"a 500 on attempt 8 is Failed with GaveUp", 500, 8, sender.Failed, sender.GaveUp},
++		{"no answer on attempt 7 is a Retry", 0, 7, sender.Retry, ""},
++		{"no answer on attempt 8 is Failed with GaveUp", 0, 8, sender.Failed, sender.GaveUp},
++		{"a 429 on attempt 9, above MaxAttempts, is Failed with GaveUp", 429, 9, sender.Failed, sender.GaveUp},
++		{"a 200 on attempt 8 is Sent", 200, 8, sender.Sent, ""},
+ 		{"a 400 on attempt 1 is Failed with Rejected", 400, 1, sender.Failed, sender.Rejected},
+… (cut; 63 lines in total)
+````
+
+</details>
+
+The rewritten policy spec is ready for your lock: the diff against the locked version is exactly the intended change, and it is red against the current five-attempt code.
+
+**The diff, in full:** 8 lines changed and 3 added, nothing else.
+
+- `TestNextWithDefaultPolicyGivesAMessageFiveAttempts` is renamed to `…EightAttempts`, and its boundary cases move:
+  - a retry on attempt 7 (was 4)
+  - `gave_up` on attempt 8 (was 5) and on attempt 9 (was 6)
+  - sent on attempt 8 (was 5)
+- In the bounds test, the default policy's attempt 4 is no longer called "its last retry", and three cases are added: attempt 5 at 16 s, attempt 6 at 32 s, and attempt 7 at the cap of a minute.
+
+**Red against five attempts:** 5 cases fail on their assertions, 185 pass, no panic. The failures are the ones that tell eight from five: a 500 and no answer on attempt 7 come back `gave_up` instead of retry, and the default policy's attempts 5, 6 and 7 come back `gave_up` where a retry is wanted.
+
+It formats and vets cleanly. The fresh spec-writer run made one write and saw only the locked file's text and the change. The code still has five attempts; I change it only after your lock.
+
+```bash
+make spec-lock
+```
+
+Can you run `make spec-lock` now?
+
+## Prompt 11 (02 Dec 11:31 UTC)
+
+*Ran in the terminal:*
+
+````bash
+make spec-lock
+````
+
+<details><summary>Result</summary>
+
+````text
+test ! -s spec-tests.lock || shasum -a 256 -c spec-tests.lock
+internal/campaign/audience_spec_test.go: OK
+internal/content/content_spec_test.go: OK
+internal/httpapi/approval_spec_test.go: OK
+internal/llm/rule_spec_test.go: OK
+internal/segment/fuzz_spec_test.go: OK
+internal/segment/query_spec_test.go: OK
+internal/segment/segment_spec_test.go: OK
+internal/sender/worker_spec_test.go: OK
+not locked yet: internal/sender/policy_spec_test.go
+find cmd internal -name '*_spec_test.go' | sort | xargs -r shasum -a 256 > spec-tests.lock
+````
+
+</details>
+
+### Claude
+
+**Bash**: Verify the new lock, then commit the changed spec test and the lock alone as the approved-fix commit
+
+````bash
+make verify-spec 2>&1 | grep -E 'sender|not locked|FAILED'; echo '--- lock against the last commit ---'; LC_ALL=C git diff -- spec-tests.lock | grep '^[-+][0-9a-f]'; shasum -a 256 internal/sender/policy_spec_test.go; LC_ALL=C git status --short; git add internal/sender/policy_spec_test.go spec-tests.lock && git commit -q -F - <<'EOF'
+test(sender): the default policy gives a message eight attempts (red)
+
+An approved fix to a locked spec test. With five attempts the waits are
+at most 1, 2, 4 and 8 seconds, so a provider that is down for longer
+than about a quarter of a minute fails every message the worker takes
+meanwhile, and nothing sends them again. The human chose eight: waits of
+at most 1, 2, 4, 8, 16, 32 and 60 seconds.
+
+The human removed the file's line from the lock, a spec-writer run that
+saw the locked text and the change, and no implementation, wrote the
+file again, and the human locked it. Against the locked version 8 lines
+changed and 3 were added: the default policy's boundary moves from
+attempt 5 to attempt 8, and its ceilings on attempts 5, 6 and 7 are
+new. Against the code, which still has five attempts, 5 cases fail on
+… (cut; 20 lines in total)
+````
+
+<details><summary>Result (13 lines)</summary>
+
+````text
+internal/sender/policy_spec_test.go: OK
+internal/sender/worker_spec_test.go: OK
+--- lock against the last commit ---
+-492239f24c4f0c6b2edd2ade2f45e936e091da34a98838d5d9fd0634c2a45af9  internal/sender/policy_spec_test.go
++4946c0bf59236c3fa9d56c1cccec8c1f14e57f92660052efa3ea26f792beb36c  internal/sender/policy_spec_test.go
+4946c0bf59236c3fa9d56c1cccec8c1f14e57f92660052efa3ea26f792beb36c  internal/sender/policy_spec_test.go
+ M internal/sender/policy_spec_test.go
+ M spec-tests.lock
+a5c0f26 test(sender): the default policy gives a message eight attempts (red)
+8138f28 docs: export the worker session (work item 11)
+ internal/sender/policy_spec_test.go | 19 +++++++++++--------
+ spec-tests.lock                     |  2 +-
+ 2 files changed, 12 insertions(+), 9 deletions(-)
+````
+
+</details>
+
+The lock is verified and the approved-fix commit is in (`a5c0f26`: the changed test and one changed lock line). Now setting the default to eight attempts.
+
+**Edit** `~/projects/smart-campaign-composer/.claude/worktrees/work-item-11-docker-b0ce5f/internal/sender/policy.go`
+
+<details><summary>Change</summary>
+
+Replaced:
+
+````text
+// DefaultPolicy is what the worker runs with.
+var DefaultPolicy = Policy{MaxAttempts: 5, Base: time.Second, Cap: time.Minute}
+````
+
+With:
+
+````text
+// DefaultPolicy is what the worker runs with. Eight attempts wait at most 1, 2, 4, 8, 16, 32
+// and 60 seconds between them: about a minute on average, and two at most, before a message
+// gives up. That is how long a provider can be down without failing the messages in flight.
+var DefaultPolicy = Policy{MaxAttempts: 8, Base: time.Second, Cap: time.Minute}
+````
+
+</details>
+
+**Bash**: Build, vet and run the policy spec tests with the default at eight attempts, and re-check the lock
+
+````bash
+NEW="/private/tmp/claude-501/-Users-user-projects-smart-campaign-composer--claude-worktrees-work-item-11-docker-b0ce5f/d7c2e8ad-356d-4efe-bd47-e401571b1f32/scratchpad"; gofmt -l cmd internal; go build ./... && go vet ./... && go vet -tags integration ./... && echo BUILD_VET_OK; go test -count=1 -v ./internal/sender/ > "$NEW/green-eight-unit.txt" 2>&1; echo "unit exit $?"; echo "policy spec: $(grep -c -E '^--- PASS' "$NEW/green-eight-unit.txt") tests pass, $(grep -c -E '^--- FAIL' "$NEW/green-eight-unit.txt") fail; cases: $(grep -c -E '^\s+--- PASS' "$NEW/green-eight-unit.txt") pass, $(grep -c -E '^\s+--- FAIL' "$NEW/green-eight-unit.txt") fail"; make verify-spec 2>&1 | grep -c ': OK'
+````
+
+<details><summary>Result (4 lines)</summary>
+
+````text
+BUILD_VET_OK
+unit exit 0
+policy spec: 5 tests pass, 0 fail; cases: 190 pass, 0 fail
+9
+````
+
+</details>
+
+**Bash**: Rebuild the stack from scratch with eight attempts and run the 5,000-user campaign again, collecting rows, attempts, the message that gave up before, and the provider's statistics
+
+````bash
+docker compose down --volumes 2>&1 | tail -1; docker compose up --build -d 2>&1 | tail -1; for i in $(seq 1 60); do code=$(curl -s -o /dev/null -w '%{http_code}' -m 2 http://localhost:8011/api/health); [ "$code" = "200" ] && break; sleep 1.5; done; echo "health: $code"
+B=http://localhost:8011/api; psql_() { docker compose exec -T db psql -U app -d app -At "$@"; }
+ID=$(curl -s -X POST $B/campaigns -H 'Content-Type: application/json' -d '{"brief":"Herkese: sepetindeki ürünler için %30 indirim hatırlatması gönder. Samimi ama kısa olsun."}' | python3 -c 'import sys,json; print(json.load(sys.stdin)["id"])')
+curl -s -X POST $B/campaigns/$ID/audience >/dev/null
+# As in the earlier runs: the demo fake's rule is replaced by every city, so the audience is all 5,000 users.
+psql_ -q -c "UPDATE campaigns SET rule = jsonb_build_object('conditions', jsonb_build_array(jsonb_build_object('field','city','op','in','value',(SELECT jsonb_agg(DISTINCT city) FROM users),'within_days',NULL)),'unmapped','[]'::jsonb) WHERE id = $ID"
+V=$(curl -s $B/campaigns/$ID | python3 -c 'import sys,json; print(json.load(sys.stdin)["content_version"])')
+curl -s -N -X POST $B/campaigns/$ID/content -H 'Content-Type: application/json' -d "{\"content_version\":$V}" >/dev/null
+V=$(curl -s $B/campaigns/$ID | python3 -c 'import sys,json; print(json.load(sys.stdin)["content_version"])')
+curl -s -X POST $B/campaigns/$ID/approve -H 'Content-Type: application/json' -d "{\"content_version\":$V}" | python3 -c 'import sys,json; 
+… (cut; 18 lines in total)
+````
+
+<details><summary>Result (25 lines)</summary>
+
+````text
+Network work-item-11-docker-b0ce5f_default Removed 
+ Container work-item-11-docker-b0ce5f-web-1 Started 
+health: 200
+campaign 1 sending matched 5000 sms {'reachable': 3798, 'no_consent': 1202} email {'reachable': 4204, 'no_consent': 796}
+--- took ---
+completed|00:00:56.219421
+--- rows by channel, status, reason ---
+email|failed|rejected|43
+email|sent|-|4161
+email|skipped|-|796
+sms|failed|rejected|29
+sms|sent|-|3769
+sms|skipped|-|1202
+--- attempts per channel: sum, and messages by attempts ---
+email|4688|1x3773 2x385 3x41 4x4 6x1
+sms|4219|1x3417 2x347 3x29 4x4 5x1
+--- message 6918, which gave up with five attempts ---
+6918|email|sent|6|-
+--- open or locked rows left ---
+0|0
+--- provider /stats ---
+email {'delivered': 4161, 'duplicates_suppressed': 88, 'peak_per_second': 101, 'max_per_recipient': 1} requests 4688 rate_limited 7
+sms {'delivered': 3769, 'duplicates_suppressed': 79, 'peak_per_second': 101, 'max_per_recipient': 1} requests 4219 rate_limited 3
+--- worker log errors ---
+0
+````
+
+</details>
+
+*Progress note:* The 5,000-user campaign verified in 56 seconds with no gave-ups, and the one that failed earlier succeeded on its sixth attempt. Running the full test target, then the docs.
+
+**Bash**: Run the full test target with eight attempts, and locate the doc lines that state five attempts or the earlier run's numbers
+
+````bash
+NEW="/private/tmp/claude-501/-Users-user-projects-smart-campaign-composer--claude-worktrees-work-item-11-docker-b0ce5f/d7c2e8ad-356d-4efe-bd47-e401571b1f32/scratchpad"; make test > "$NEW/make-test-4.txt" 2>&1; echo "make test exit: $?"; grep -E '^(ok|FAIL|---|panic)|Test Files|Tests |sender.*: OK$' "$NEW/make-test-4.txt" | tail -16; echo '--- text to update ---'; grep -n 'any other 4xx fails. Five attempts\|Starting values are 5 attempts\|Two costs seen in item 11\|In the run of 8,002 messages under the default rates\|its five attempts ran out\|On the running stack,\*\* 5,000 users' DECISIONS.md | cut -c1-120; grep -n 'Starting values: 5 attempts\|A provider that is down\|A message that gave up may have been delivered\|The same run ended with 72' docs/PLAN.md | cut -c1-120
+````
+
+<details><summary>Result (26 lines)</summary>
+
+````text
+make test exit: 0
+internal/sender/policy_spec_test.go: OK
+internal/sender/worker_spec_test.go: OK
+ok  	github.com/bercats/smart-campaign-composer/cmd/eval	0.011s
+ok  	github.com/bercats/smart-campaign-composer/cmd/setup	0.434s
+ok  	github.com/bercats/smart-campaign-composer/internal/campaign	0.299s
+ok  	github.com/bercats/smart-campaign-composer/internal/content	0.004s
+ok  	github.com/bercats/smart-campaign-composer/internal/db	0.027s
+ok  	github.com/bercats/smart-campaign-composer/internal/httpapi	0.595s
+ok  	github.com/bercats/smart-campaign-composer/internal/llm	0.030s
+ok  	github.com/bercats/smart-campaign-composer/internal/mockprovider	0.520s
+ok  	github.com/bercats/smart-campaign-composer/internal/segment	0.054s
+ok  	github.com/bercats/smart-campaign-composer/internal/sender	15.151s
+[2m Test Files [22m [1m[32m4 passed[39m[22m[90m (4)[39m
+[2m      Tests [22m [1m[32m12 passed[39m[22m[90m (12)[39m
+--- text to update ---
+26:| [12](#12-retry-policy) | Retry policy | By outcome: 429 honours `Retry-After`; 5xx, timeouts and network errors bac
+402:- **On the running stack,** 5,000 users under the default failure rates, twice (53.0 s and 52.2 s): 8,002 messages t
+403:- **A message that gave up was delivered.** The provider's ledger has 4,161 email deliveries for 4,160 `sent` rows: 
+423:Starting values are 5 attempts, a 1 s base and a 60 s cap. The policy is a pure function that returns a delay; the d
+429:Two costs seen in item 11. The five attempts are used up in about 8 seconds on average and 15 at most, since the wai
+436:- In the run of 8,002 messages under the default rates 7,198 needed one attempt, 725 two, 70 three, 7 four and 2 fiv
+483:  - Starting values: 5 attempts, base 1 s, cap 60 s.
+553:- The provider fails by default now. The same run ended with 72 messages `rejected` and 1 `gave_up`, and about one m
+738:- A message that gave up may have been delivered. The provider can deliver a message and lose its answer on every at
+739:- A provider that is down. A message uses its five attempts in about 8 seconds on average and 15 at most, so an outa
+````
+
+</details>
+
+**Bash**: Commit the change of the default to eight attempts as the green commit
+
+````bash
+git add internal/sender/policy.go && git commit -q -F - <<'EOF'
+feat(sender): a message gets eight attempts (green)
+
+DefaultPolicy.MaxAttempts is 8. The waits between attempts are at most
+1, 2, 4, 8, 16, 32 and 60 seconds, about a minute on average and two at
+most, which is how long the provider can be down without failing the
+messages in flight. With five it was about 8 seconds and 15 at most.
+
+The policy spec passes: 5 tests, 190 cases. On the running stack the
+campaign to all 5,000 users completed in 56.2 s with 7,930 messages
+sent, 72 rejected and none given up; the message that gave up with five
+attempts was sent on its sixth. The provider counted one delivery a
+recipient at most and as many requests as the rows count attempts.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+… (cut; 17 lines in total)
+````
+
+<details><summary>Result (2 lines)</summary>
+
+````text
+2e04b91 feat(sender): a message gets eight attempts (green)
+a5c0f26 test(sender): the default policy gives a message eight attempts (red)
+````
+
+</details>
+
+Green is committed (`2e04b91`). Updating the plan, decisions and API text to say eight, with the new run's numbers.
+
+**Edit** `~/projects/smart-campaign-composer/.claude/worktrees/work-item-11-docker-b0ce5f/docs/API.md`
+
+<details><summary>Change</summary>
+
+Replaced:
+
+````text
+answered with a server error or did not answer, five times.
+````
+
+With:
+
+````text
+answered with a server error or did not answer, eight times.
+````
+
+</details>
+
+**Edit** `~/projects/smart-campaign-composer/.claude/worktrees/work-item-11-docker-b0ce5f/docs/PLAN.md`
+
+<details><summary>Change</summary>
+
+Replaced:
+
+````text
+  - Starting values: 5 attempts, base 1 s, cap 60 s.
+````
+
+With:
+
+````text
+  - Starting values: 5 attempts, base 1 s, cap 60 s. The attempts became 8 on 2026-12-02 (decision 12).
+````
+
+</details>
+
+**Edit** `~/projects/smart-campaign-composer/.claude/worktrees/work-item-11-docker-b0ce5f/docs/PLAN.md`
+
+<details><summary>Change</summary>
+
+Replaced:
+
+````text
+The same run ended with 72 messages `rejected` and 1 `gave_up`, and about one message in ten took more than one attempt.
+````
+
+With:
+
+````text
+The same run ended with 72 messages `rejected`, and about one message in ten took more than one attempt. With five attempts one message also `gave_up`; with eight none did.
+````
+
+</details>
+
+**Edit** `~/projects/smart-campaign-composer/.claude/worktrees/work-item-11-docker-b0ce5f/docs/PLAN.md`
+
+<details><summary>Change</summary>
+
+Replaced:
+
+````text
+Seen once in 8,002 messages under the default failure rates.
+- A provider that is down. A message uses its five attempts in about 8 seconds on average and 15 at most, so an outage longer than that fails the messages the worker takes during it, and nothing sends them again.
+````
+
+With:
+
+````text
+Seen once in 8,002 messages under the default failure rates when a message had five attempts, and not at all with eight.
+- A provider that is down for more than a minute or two. A message waits at most 1, 2, 4, 8, 16, 32 and 60 seconds between its eight attempts, about a minute on average and two at most. An outage longer than that fails the messages the worker takes during it, and nothing sends them again.
+````
+
+</details>
+
+**Edit** `~/projects/smart-campaign-composer/.claude/worktrees/work-item-11-docker-b0ce5f/DECISIONS.md`
+
+<details><summary>Change</summary>
+
+Replaced:
+
+````text
+any other 4xx fails. Five attempts.
+````
+
+With:
+
+````text
+any other 4xx fails. Eight attempts.
+````
+
+</details>
+
+**Edit** `~/projects/smart-campaign-composer/.claude/worktrees/work-item-11-docker-b0ce5f/DECISIONS.md`
+
+<details><summary>Change</summary>
+
+Replaced:
+
+````text
+5,000 users under the default failure rates, twice (53.0 s and 52.2 s): 8,002 messages to send, 7,929 `sent`, 72 `rejected`, 1 `gave_up`. The provider: `max_per_recipient` 1 on both channels, 166 duplicates suppressed, and as many requests as the rows count attempts (4,680 on email and 4,216 on SMS in the second run).
+````
+
+With:
+
+````text
+5,000 users under the default failure rates, twice with five attempts (53.0 s and 52.2 s): 8,002 messages to send, 7,929 `sent`, 72 `rejected`, 1 `gave_up`. The provider: `max_per_recipient` 1 on both channels, 166 duplicates suppressed, and as many requests as the rows count attempts (4,680 on email and 4,216 on SMS in the second run). Once more with eight attempts (56.2 s): 7,930 `sent`, 72 `rejected`, none `gave_up`. The provider's 7,930 deliveries are the `sent` rows, `max_per_recipient` is 1 on both channels, 167 duplicates were suppressed, and the requests again equal the attempts (4,688 and 4,219).
+````
+
+</details>
+
+**Edit** `~/projects/smart-campaign-composer/.claude/worktrees/work-item-11-docker-b0ce5f/DECISIONS.md`
+
+<details><summary>Change</summary>
+
+Replaced:
+
+````text
+and its five attempts ran out.
+````
+
+With:
+
+````text
+and its five attempts ran out. With eight attempts the same message is `sent` on its sixth.
+````
+
+</details>
+
+**Edit** `~/projects/smart-campaign-composer/.claude/worktrees/work-item-11-docker-b0ce5f/DECISIONS.md`
+
+<details><summary>Change</summary>
+
+Replaced:
+
+````text
+Starting values are 5 attempts, a 1 s base and a 60 s cap.
+````
+
+With:
+
+````text
+The values are 8 attempts, a 1 s base and a 60 s cap. The attempts started at 5; the costs below say why that changed.
+````
+
+</details>
+
+**Edit** `~/projects/smart-campaign-composer/.claude/worktrees/work-item-11-docker-b0ce5f/DECISIONS.md`
+
+<details><summary>Change</summary>
+
+Replaced:
+
+````text
+Two costs seen in item 11. The five attempts are used up in about 8 seconds on average and 15 at most, since the waits are at most 1, 2, 4 and 8 seconds. A provider that is down for longer fails every message the worker takes meanwhile. Eight attempts would cover about a minute on average; a locked test pins the five, so this is a question to the human (2026-12-02). And a retry waits
+````
+
+With:
+
+````text
+Two costs seen in item 11. Five attempts were used up in about 8 seconds on average and 15 at most, since the waits were at most 1, 2, 4 and 8 seconds, and a provider that is down for longer fails every message the worker takes meanwhile. The review found it, and the human chose eight attempts (2026-12-02), "to have a more reliable mechanism in case of a downtime on the provider side": waits of at most 1, 2, 4, 8, 16, 32 and 60 seconds, about a minute on average and two at most. A message whose fault at the provider is permanent now takes that long to give up, and an outage longer than that still fails the messages in flight. The other cost: a retry waits
+````
+
+</details>
+
+**Edit** `~/projects/smart-campaign-composer/.claude/worktrees/work-item-11-docker-b0ce5f/DECISIONS.md`
+
+<details><summary>Change</summary>
+
+Replaced:
+
+````text
+- In the run of 8,002 messages under the default rates 7,198 needed one attempt, 725 two, 70 three, 7 four and 2 five.
+````
+
+With:
+
+````text
+- In the run of 8,002 messages under the default rates 7,198 needed one attempt, 725 two, 70 three, 7 four and 2 five. With eight attempts: 7,190 one, 732 two, 70 three, 8 four, 1 five and 1 six, and none gave up.
+- The default moved from five attempts to eight by an approved fix to the locked test (`a5c0f26`) and then the code (`2e04b91`); decision 22 has the steps.
+````
+
+</details>
+
+**Edit** `~/projects/smart-campaign-composer/.claude/worktrees/work-item-11-docker-b0ce5f/DECISIONS.md`
+
+<details><summary>Change</summary>
+
+Replaced:
+
+````text
+the human chose eight attempts (2026-12-02), "to have a more reliable mechanism in case of a downtime on the provider side": waits
+````
+
+With:
+
+````text
+the human chose eight attempts (2026-12-02), for a mechanism that holds through a downtime on the provider's side: waits
+````
+
+</details>
+
+**Edit** `~/projects/smart-campaign-composer/.claude/worktrees/work-item-11-docker-b0ce5f/DECISIONS.md`
+
+<details><summary>Change</summary>
+
+Replaced:
+
+````text
+- **Unchanged since.** `git diff ecb471b HEAD` over the two spec files and the lock is empty, and `make verify-spec` passes.
+- **What the tests could not see.** They passed on the first run of the implementation: 13 tests, 194 cases, the chaos run in 9.0 s.
+````
+
+With:
+
+````text
+- **Unchanged since, apart from one approved fix.** `git diff ecb471b HEAD` over `worker_spec_test.go` is empty, the policy file differs by the fix below, and `make verify-spec` passes.
+- **One approved fix after the lock.** The review showed that five attempts last about 8 seconds, and the human moved the default policy to eight (decision 12). Three locked cases pinned the five, found by running the locked file against eight attempts in a scratch copy. The human removed the file's line from the lock by hand. The first `spec-writer` run could not be resumed after a restart of the session, so a new run was given the locked text and the change, and no implementation, and wrote the file again. Against the locked version 8 lines changed and 3 were added, and nothing else. Against the code, 
+… (cut; 3 lines in total)
+````
+
+</details>
+
+**Bash**: Check every remaining mention of five attempts in the docs and show the updated lines
+
+````bash
+grep -n -i -E 'five attempts|5 attempts|five times|its five' DECISIONS.md docs/PLAN.md docs/API.md CLAUDE.md README.md | cut -c1-230; echo '--- deferred list lines and API row ---'; grep -n 'A provider that is down\|gave up may have been delivered' docs/PLAN.md | cut -c1-330; grep -n '^| `gave_up`' docs/API.md | cut -c1-260; LC_ALL=C git status --short
+````
+
+<details><summary>Result (15 lines)</summary>
+
+````text
+docs/PLAN.md:483:  - Starting values: 5 attempts, base 1 s, cap 60 s. The attempts became 8 on 2026-12-02 (decision 12).
+docs/PLAN.md:553:- The provider fails by default now. The same run ended with 72 messages `rejected`, and about one message in ten took more than one attempt. With five attempts one message also `gave_up`; with eight none did.
+docs/PLAN.md:738:- A message that gave up may have been delivered. The provider can deliver a message and lose its answer on every attempt, and it offers no way to ask afterwards. Seen once in 8,002 messages under the default fail
+DECISIONS.md:402:- **On the running stack,** 5,000 users under the default failure rates, twice with five attempts (53.0 s and 52.2 s): 8,002 messages to send, 7,929 `sent`, 72 `rejected`, 1 `gave_up`. The provider: `max_per_recip
+DECISIONS.md:403:- **A message that gave up was delivered.** The provider's ledger has 4,161 email deliveries for 4,160 `sent` rows: message 6918 was delivered on an attempt whose answer was lost, and its five attempts ran out. Wi
+DECISIONS.md:429:Two costs seen in item 11. Five attempts were used up in about 8 seconds on average and 15 at most, since the waits were at most 1, 2, 4 and 8 seconds, and a provider that is down for longer fails every message th
+DECISIONS.md:437:- The default moved from five attempts to eight by an approved fix to the locked test (`a5c0f26`) and then the code (`2e04b91`); decision 22 has the steps.
+DECISIONS.md:658:- **One approved fix after the lock.** The review showed that five attempts last about 8 seconds, and the human moved the default policy to eight (decision 12). Three locked cases pinned the five, found by running
+--- deferred list lines and API row ---
+738:- A message that gave up may have been delivered. The provider can deliver a message and lose its answer on every attempt, and it offers no way to ask afterwards. Seen once in 8,002 messages under the default failure rates when a message had five attempts, and not at all with eight.
+739:- A provider that is down for more than a minute or two. A message waits at most 1, 2, 4, 8, 16, 32 and 60 seconds between its eight attempts, about a minute on average and two at most. An outage longer than that fails the messages the worker takes during it, and nothing sends them again.
+196:| `gave_up` | Every attempt failed: the provider throttled it, answered with a server error or did not answer, eight times. The message may still have reached the person, because the provider can 
+… (cut; 15 lines in total)
+````
+
+</details>
+
+**Bash**: Commit the doc changes for eight attempts and check whether main has moved since the last merge
+
+````bash
+git add DECISIONS.md docs/API.md docs/PLAN.md && git commit -q -F - <<'EOF'
+docs: eight attempts; decisions 11, 12 and 22, the plan and the contract say so
+
+Decision 12 gives the values as 8 attempts, a 1 s base and a 60 s cap,
+and says what five cost and who chose eight. Decision 22 records the
+approved fix to the locked policy test. The run with eight attempts is
+in decisions 11 and 12: 7,930 sent, 72 rejected, none given up, and the
+message that gave up with five sent on its sixth attempt. The plan's
+list of what is left out and the reasons table of docs/API.md follow.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+EOF
+LC_ALL=C git log --oneline -4; echo '--- main ---'; LC_ALL=C git log --oneline -1 main; LC_ALL=C git merge-base --is-ancestor main HEAD && echo "main is an ancestor of this branch"
+````
+
+<details><summary>Result (7 lines)</summary>
+
+````text
+4ce49d4 docs: eight attempts; decisions 11, 12 and 22, the plan and the contract say so
+2e04b91 feat(sender): a message gets eight attempts (green)
+a5c0f26 test(sender): the default policy gives a message eight attempts (red)
+8138f28 docs: export the worker session (work item 11)
+--- main ---
+8138f28 docs: export the worker session (work item 11)
+main is an ancestor of this branch
+````
+
+</details>

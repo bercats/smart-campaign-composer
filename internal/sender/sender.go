@@ -229,6 +229,7 @@ func (w *worker) send(ctx context.Context, m Message, body []byte) Outcome {
 	req.GetBody = nil
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Idempotency-Key", strconv.FormatInt(m.ID, 10))
+	defer func(start time.Time) { sendSeconds.WithLabelValues(m.Channel).Observe(time.Since(start).Seconds()) }(time.Now())
 	resp, err := w.client.Do(req)
 	if err != nil {
 		return Outcome{} // no answer: a timeout or a connection that failed or was closed
@@ -242,10 +243,20 @@ func (w *worker) send(ctx context.Context, m Message, body []byte) Outcome {
 	return o
 }
 
-// finalize writes the end of an attempt. A write that fails leaves the row sending, and Reap
-// takes it back: the next attempt carries the same key, so nothing is delivered twice.
+// finalize writes the end of an attempt, and counts it for /metrics. A write that fails leaves
+// the row sending, and Reap takes it back: the next attempt carries the same key, so nothing
+// is delivered twice.
 func (w *worker) finalize(ctx context.Context, m Message, a Action) {
-	if _, err := Finalize(ctx, w.db, m, a); err != nil {
+	wrote, err := Finalize(ctx, w.db, m, a)
+	if err != nil {
 		slog.Error("finalize", "message", m.ID, "status", a.Status, "err", err)
+	}
+	result := cmp.Or(a.Reason, a.Status) // a failure by its reason: rejected, gave_up, too_long
+	if !wrote {
+		result = lost
+	}
+	attemptsTotal.WithLabelValues(m.Channel, result).Inc()
+	if m.Attempts > 1 {
+		retriesTotal.WithLabelValues(m.Channel).Inc()
 	}
 }

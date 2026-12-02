@@ -7,9 +7,9 @@ Take-home case. A marketer's brief becomes an audience and SMS and email copy th
 - API shapes: `docs/API.md` (written in work item 3)
 - Reasons: `DECISIONS.md`
 
-**Status.** The flow runs end to end. The audience is real (item 5) and its rule comes from Claude, or from the demo fake when no key is set (item 6). The copy comes from the same model layer: streamed, validated against the limits, saved, and editable (item 7). The model and effort of both calls come from the eval in `docs/evals.md` (item 8). Approval is idempotent and queues the rule's audience, with `skipped` rows where consent is missing, and a campaign can be cancelled before it (item 9). The mock provider keeps a ledger and fails in six ways, by rates from env whose defaults are a realistic mix (items 10 and 11). The worker claims batches with `SKIP LOCKED`, retries by outcome under the message id as the idempotency key, checks consent and length again at send, paces each channel at 100 a second, takes back stale claims and completes the campaign (item 11). The email layout is the handoff's (item 15). The status of every item is in `docs/PLAN.md`. The commands and paths below are the target. If one does not exist yet, the current work item creates it. If one stops being true, fix this file in the same change.
+**Status.** The flow runs end to end. The audience is real (item 5) and its rule comes from Claude, or from the demo fake when no key is set (item 6). The copy comes from the same model layer: streamed, validated against the limits, saved, and editable (item 7). The model and effort of both calls come from the eval in `docs/evals.md` (item 8). Approval is idempotent and queues the rule's audience, with `skipped` rows where consent is missing, and a campaign can be cancelled before it (item 9). The mock provider keeps a ledger and fails in six ways, by rates from env whose defaults are a realistic mix (items 10 and 11). The worker claims batches with `SKIP LOCKED`, retries by outcome under the message id as the idempotency key, checks consent and length again at send, paces each channel at 100 a second, takes back stale claims and completes the campaign (item 11). The campaign carries `delivery`, counted from its messages by one query, and the events stream sends it every second until the campaign completes; the api and the worker serve `/metrics`, and their `/health` answers 503 without the database (item 12). The email layout is the handoff's (item 15). The status of every item is in `docs/PLAN.md`. The commands and paths below are the target. If one does not exist yet, the current work item creates it. If one stops being true, fix this file in the same change.
 
-**Frontend.** Home, the Audience step and the Messages step are the handoff's design, inside the campaign shell (items 14 and 15). The approval and the delivery are still the skeleton's bare steps, in `web/src/BareSteps.vue`, until item 16: "Review and send" shows its "Approve and send" under the messages.
+**Frontend.** Home, the Audience step and the Messages step are the handoff's design, inside the campaign shell (items 14 and 15). The approval and the delivery are still the skeleton's bare steps, in `web/src/BareSteps.vue`, until item 16: "Review and send" shows its "Approve and send" under the messages, and the delivery is a table of `delivery`'s counts that follows the stream.
 
 ## Commands
 
@@ -23,6 +23,8 @@ make spec-lock    # human only, at the red commit: lock new spec tests; refuses 
 make verify-spec  # fail if a locked spec test changed; name the ones not locked yet
 make eval         # needs ANTHROPIC_API_KEY; never part of make test
 ```
+
+Metrics and the worker's health are not published to the host: `docker compose exec api wget -qO- http://localhost:8080/metrics`, and the same on `worker` with port 8081 for `/metrics` and `/health`.
 
 Fast loop for a pure package on the host: `go test ./internal/segment/...`
 

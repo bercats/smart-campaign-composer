@@ -202,11 +202,12 @@ func TestAudienceCanBeDerivedAgainUntilApproval(t *testing.T) {
 		t.Fatalf("a refused change wrote something: %d messages (was %d), brief %q", n, queued, c.Brief)
 	}
 
-	// The list is summaries: no rule and no audience, so no audience query per row.
+	// The list is summaries: no rule and no audience, so no audience query per row. The fifth
+	// field is the delivery totals (TestEventsFollowTheCampaignUntilItCompletes).
 	var list []map[string]any
 	request(t, "GET", api.URL+"/campaigns", ``, http.StatusOK, &list)
-	if len(list) != 1 || list[0]["status"] != "sending" || len(list[0]) != 4 {
-		t.Fatalf("want one summary of four fields, got %v", list)
+	if len(list) != 1 || list[0]["status"] != "sending" || len(list[0]) != 5 {
+		t.Fatalf("want one summary of five fields, got %v", list)
 	}
 }
 

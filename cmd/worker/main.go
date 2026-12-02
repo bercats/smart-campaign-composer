@@ -9,8 +9,11 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"github.com/bercats/smart-campaign-composer/internal/sender"
 )
@@ -26,10 +29,10 @@ func main() {
 	}
 
 	go func() {
+		prometheus.MustRegister(sender.QueueDepth(db))
 		mux := http.NewServeMux()
-		mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
-			io.WriteString(w, `{"status":"ok"}`)
-		})
+		mux.HandleFunc("GET /health", health(db))
+		mux.Handle("GET /metrics", promhttp.Handler())
 		slog.Error("worker stopped", "err", http.ListenAndServe(":8081", mux))
 		os.Exit(1)
 	}()
@@ -40,4 +43,20 @@ func main() {
 		os.Exit(1)
 	}
 	slog.Info("worker stopped")
+}
+
+// health answers 200 when the database answers a ping within two seconds, and 503 when it
+// does not: without it the worker claims nothing.
+func health(db *pgxpool.Pool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if err := db.Ping(ctx); err != nil {
+			slog.Error("health: the database does not answer", "err", err)
+			w.WriteHeader(http.StatusServiceUnavailable)
+			io.WriteString(w, `{"status":"unavailable"}`)
+			return
+		}
+		io.WriteString(w, `{"status":"ok"}`)
+	}
 }

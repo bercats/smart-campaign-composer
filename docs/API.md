@@ -3,8 +3,8 @@
 The shapes on which the frontend and the backend meet. A change to a request, response or event shape updates this file in the same change.
 
 - What each screen does with these shapes: [DESIGN_BRIEF.md](DESIGN_BRIEF.md)
-- Why: [../DECISIONS.md](../DECISIONS.md), entries 15, 17, 21 and 27 to 34
-- Where the skeleton differs today: [Differences from the skeleton](#differences-from-the-skeleton)
+- Why: [../DECISIONS.md](../DECISIONS.md), entries 15, 17, 21, 27 to 34 and 39
+- The backend serves every shape here. The table of differences from the skeleton ended with item 12.
 
 ## Conventions
 
@@ -185,10 +185,11 @@ Present from approval on. The same object is the dashboard event.
 }
 ```
 
-- `channels.<channel>` holds the count of messages in each message status, with zeros included, plus `rate_per_second`.
+- `channels.<channel>` holds the count of messages in each message status, with zeros included, plus `rate_per_second`. Both channels are always there.
+- **One exception to "each message status": a retry that is with the worker counts under `retry`, not under `sending`.** A message that failed once is being retried whether it waits for its time or for the provider's answer. So `sending` holds first attempts only, and `retry` does not jump each time a retry goes out. In the database such a row is `sending` with `attempts` above 1.
 - `total`, `sent` and `failed` are sums over both channels. `total` leaves out `skipped`: it is the number of messages that were to be sent.
-- `rate_per_second` is the messages sent on that channel in the last five seconds, divided by the length of that window and rounded. The window is five seconds, or the time since `approved_at` when that is shorter, so a campaign that takes four seconds still shows its true rate. It is 0 once the campaign completes.
-- `failures` lists only reasons with a count above zero, largest first. The reasons are a fixed set:
+- `rate_per_second` is the messages sent on that channel in the last five seconds, divided by the length of that window and rounded. The window is five seconds, or the time since `approved_at` when that is shorter, so a campaign that takes four seconds still shows its true rate. It counts messages sent, not requests: under the default failure rates a channel that makes 100 requests a second shows about 90. It is 0 unless the status is `sending`.
+- `failures` lists only reasons with a count above zero, largest first, and among equal counts SMS before email. The reasons are a fixed set:
 
 | `reason` | Meaning |
 |---|---|
@@ -196,7 +197,7 @@ Present from approval on. The same object is the dashboard event.
 | `gave_up` | Every attempt failed: the provider throttled it, answered with a server error or did not answer, eight times. The message may still have reached the person, because the provider can deliver a message and lose its answer. |
 | `too_long` | The text exceeded the limit for this recipient when it was rendered at send. |
 
-The UI's words for the message statuses: `pending` and `sending` together are "Waiting", `retry` is "Retrying", `sent` is "Sent", `failed` is "Failed", `skipped` is "Skipped". Time left is computed in the page: for each channel, open messages (`pending + sending + retry`) divided by `rate_per_second`, and the larger of the two. A channel with a rate of 0 and open messages has no estimate, and then the page shows none: this is the first snapshot after approval, and the end, when only retries are waiting. The page says "Finishing up" while the status is `sending` and `pending` is 0 on both channels, and then it shows no time left and no speed line.
+The UI's words for the message statuses: `pending` and `sending` together are "Waiting", `retry` is "Retrying", `sent` is "Sent", `failed` is "Failed", `skipped` is "Skipped". Time left is computed in the page: for each channel, open messages (`pending + sending + retry`) divided by `rate_per_second`, and the larger of the two. A channel with a rate of 0 and open messages has no estimate, and then the page shows none: this is the first snapshot after approval, and the end, when only retries are waiting. The page says "Finishing up" while the status is `sending` and nothing is Waiting: `pending` and `sending` are 0 on both channels. Then it shows no time left and no speed line. Only retries are left in that state, or nothing at all for the second it can take the worker to mark the campaign completed.
 
 ### Campaign summary
 
@@ -255,6 +256,7 @@ One content generation runs per campaign at a time.
 | Method and path | Purpose |
 |---|---|
 | `GET /health` | Liveness, LLM mode, demo scenarios |
+| `GET /metrics` | Prometheus metrics, for an operator; not proxied to the browser |
 | `POST /campaigns` | Create a campaign from a brief |
 | `GET /campaigns` | List the newest campaigns |
 | `GET /campaigns/{id}` | One campaign |
@@ -283,7 +285,7 @@ One content generation runs per campaign at a time.
 - `llm` is `claude` or `fake`. The page shows the demo banner when it is `fake`.
 - `scenarios` is the demo fake's list: a label and a ready-made brief that triggers one state. It is empty when `llm` is `claude`. The page offers them in the banner and never needs to know the markers. There are four: "Messages need a second attempt", "Messages fail three times", "Nobody to send to" and "Part of the brief can't be applied". Each brief ends in a visible marker such as `[demo: nobody]`.
 - `llm` follows `LLM_PROVIDER`: `auto` (the default) is `claude` when `ANTHROPIC_API_KEY` is set and `fake` when it is not. With `claude` and no key the api does not start.
-- The worker and the mock provider have their own `/health`, and the api and worker serve `/metrics` in Prometheus format. None of them is proxied to the browser. What the worker sends to the mock provider, and what the provider answers, is in the package comment of `internal/mockprovider`.
+- The worker and the mock provider have their own `/health`, and the api and worker serve `/metrics` in Prometheus format. None of them is proxied to the browser: see [Health and metrics for an operator](#health-and-metrics-for-an-operator). What the worker sends to the mock provider, and what the provider answers, is in the package comment of `internal/mockprovider`.
 
 ### POST /campaigns
 
@@ -442,18 +444,30 @@ data: {"status":"sending","completed_at":null,"delivery":{ … }}
 
 - The data is three fields of the campaign under the same names, so the page merges it into the campaign it holds.
 - Snapshots are stateless. A reconnect needs no replay.
-- **The stream is for `sending`.** After a snapshot whose status is not `sending`, the server closes, and the page closes its `EventSource` so that it does not reconnect. For a completed campaign that is one snapshot.
+- **The stream is for `sending`.** After a snapshot whose status is not `sending`, the server closes, and the page closes its `EventSource` so that it does not reconnect. For a completed campaign that is one snapshot, and so it is for a campaign that was never approved, whose `delivery` is `null`.
 - A completed campaign needs no stream at all: `GET /campaigns/{id}` already carries `delivery`.
+- A snapshot is one statement over the campaign and its messages, so its status and its counts belong to the same moment.
 - **404** for an unknown campaign.
 
-## Differences from the skeleton
+## Health and metrics for an operator
 
-The skeleton (item 1) predates this contract. Each difference is applied by the item that owns the endpoint.
+Not part of what the page uses, and not reachable from the browser: nginx answers 404 for `/api/metrics`, and the worker publishes no port. Read them inside the Compose network:
 
-| Area | Skeleton today | Contract | Applied by |
+```
+docker compose exec api wget -qO- http://localhost:8080/metrics
+docker compose exec worker wget -qO- http://localhost:8081/metrics
+docker compose exec worker wget -qO- http://localhost:8081/health
+```
+
+- The worker's `/health` answers `{"status":"ok"}`, or 503 with `{"status":"unavailable"}` when the database does not answer a ping within two seconds. `wget` prints the 503 as an error.
+- `/metrics` is the Prometheus text format: the series below and the Go runtime's. A series appears with its first event, so a fresh worker shows only the queue depth.
+
+| Service | Series | Labels | Meaning |
 |---|---|---|---|
-| Campaign | `id`, `brief`, `status`, `generating`, `rule`, `audience`, `content`, `content_version`, `lengths`, `created_at`, `approved_at`, `completed_at` | `delivery` | 12 |
-| List | Summaries, newest 50, without `delivery` | The delivery totals | 12 |
-| Email preview | A placeholder layout | The layout of the design handoff | 15 |
-| Events | `{status, counts}`; never closes | `{status, completed_at, delivery}`; closes after sending | 12 |
-| Health | `{status, llm, scenarios}`, always 200 | 503 without the database | 12 |
+| api | `llm_calls_total` | `purpose` (`rule`, `content`), `outcome` | Calls to the model by how they ended: `accepted`, `invalid` (the reply failed validation), `truncated`, `refused`, `unavailable`, `timeout`, `cancelled`, `error`. With the demo fake these are the fake's calls. |
+| api | `llm_validation_failures_total` | `purpose`, `reason` | Why a complete reply was not accepted, by [problem](#problem) code. A reply can have several. |
+| api | `llm_call_duration_seconds` | `purpose` | Histogram: one call, from the request to the end of its reply. |
+| worker | `send_attempts_total` | `channel`, `result` | Attempts by what they made of the message: `sent`, `retry`, `rejected`, `gave_up`, `too_long`, `skipped`, and `lost` for an attempt whose end could not be written. |
+| worker | `send_retries_total` | `channel` | Attempts that were not the first of their message. |
+| worker | `send_duration_seconds` | `channel` | Histogram: one request to the provider. |
+| worker | `send_queue_depth` | `channel`, `status` | Gauge: messages that are `pending`, `sending` or `retry`, over all campaigns, counted when `/metrics` is read. Here `sending` is the row's status as stored. |

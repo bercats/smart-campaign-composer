@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"github.com/bercats/smart-campaign-composer/internal/campaign"
 	"github.com/bercats/smart-campaign-composer/internal/content"
@@ -33,6 +34,8 @@ func New(db *pgxpool.Pool, client llm.Client) http.Handler {
 	s := &server{db: db, llm: client}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", s.health)
+	// The model layer's counters (internal/llm) and the Go runtime's. nginx does not pass it on.
+	mux.Handle("GET /metrics", promhttp.Handler())
 	mux.HandleFunc("POST /campaigns", s.create)
 	mux.HandleFunc("GET /campaigns", s.list)
 	mux.HandleFunc("GET /campaigns/{id}", s.get)
@@ -83,14 +86,22 @@ func (s *server) get(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, c)
 }
 
-// health says that the api is up and which model layer answers. The demo fake's scenarios are
-// listed only when the fake is what answers, so the page needs to know no marker.
-func (s *server) health(w http.ResponseWriter, _ *http.Request) {
+// health says whether the database answers and which model layer does: 200, or 503 with the
+// status "unavailable" when a ping gets no answer in two seconds. The demo fake's scenarios
+// are listed only when the fake is what answers, so the page needs to know no marker.
+func (s *server) health(w http.ResponseWriter, r *http.Request) {
 	health := map[string]any{"status": "ok", "llm": "claude", "scenarios": []llm.Scenario{}}
 	if _, fake := s.llm.(*llm.Demo); fake {
 		health["llm"], health["scenarios"] = "fake", llm.Scenarios
 	}
-	writeJSON(w, http.StatusOK, health)
+	status := http.StatusOK
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+	if err := s.db.Ping(ctx); err != nil {
+		slog.Error("health: the database does not answer", "err", err)
+		health["status"], status = "unavailable", http.StatusServiceUnavailable
+	}
+	writeJSON(w, status, health)
 }
 
 // ruleDeadline bounds the whole derivation, every attempt included. It is below the 60 seconds
@@ -252,27 +263,14 @@ func (s *server) answer(w http.ResponseWriter, r *http.Request, id int64, change
 	writeJSON(w, http.StatusOK, c)
 }
 
-// snapshot is one dashboard event.
-type snapshot struct {
-	Status string                    `json:"status"`
-	Counts map[string]map[string]int `json:"counts"` // counts[channel][status]
-}
-
-func (s *server) snapshot(ctx context.Context, id int64) (snapshot, error) {
-	status, err := campaign.Status(ctx, s.db, id)
-	if err != nil {
-		return snapshot{}, err
-	}
-	counts, err := campaign.Counts(ctx, s.db, id)
-	return snapshot{Status: status, Counts: counts}, err
-}
-
-// events sends a snapshot every second as server-sent events until the client leaves.
-// Snapshots are stateless, so a reconnecting EventSource needs no replay.
+// events sends the campaign's snapshot as server-sent events: one at once, and then one a
+// second while the campaign is sending. After a snapshot of any other status nothing moves
+// any more, and the stream ends. Until then only the client ends it. Snapshots are stateless,
+// so a reconnecting EventSource needs no replay.
 func (s *server) events(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id := pathID(r)
-	snap, err := s.snapshot(ctx, id)
+	snap, err := campaign.Progress(ctx, s.db, id)
 	if err != nil {
 		fail(w, err)
 		return
@@ -281,23 +279,31 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	flush := http.NewResponseController(w).Flush
-	tick := time.NewTicker(time.Second)
-	defer tick.Stop()
-	for {
+	// write sends a snapshot and says whether another one follows.
+	write := func(snap campaign.Snapshot) bool {
 		data, _ := json.Marshal(snap)
 		fmt.Fprintf(w, "data: %s\n\n", data)
 		flush()
+		return snap.Status == "sending"
+	}
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	for more := write(snap); more; {
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
 		}
-		if snap, err = s.snapshot(ctx, id); err != nil {
+		// A snapshot that fails is skipped, and the stream stays open for the next one. Ending
+		// it would have the browser reconnect, be answered 500 while the database is still
+		// away, and then give up for good.
+		if snap, err = campaign.Progress(ctx, s.db, id); err != nil {
 			if ctx.Err() == nil {
 				slog.Error("events snapshot", "campaign", id, "err", err)
 			}
-			return // the EventSource reconnects on its own
+			continue
 		}
+		more = write(snap)
 	}
 }
 

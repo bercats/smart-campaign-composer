@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/bercats/smart-campaign-composer/internal/segment"
 )
@@ -93,7 +94,7 @@ func (n *NothingApplies) Error() string {
 func Rule(ctx context.Context, c Client, brief string, allowed segment.Values) (segment.Rule, error) {
 	schema := segment.Schema(allowed)
 	var rule segment.Rule
-	err := loop(ctx,
+	err := loop(ctx, "rule",
 		func(a attempt) (string, error) {
 			return c.GenerateRule(ctx, RuleRequest{Brief: brief, Schema: schema, Rejected: a.rejected, Feedback: a.feedback, MaxTokens: a.maxTokens})
 		},
@@ -134,24 +135,37 @@ type attempt struct {
 //
 // loop returns nil when check accepted a reply, and what check made of that reply is the
 // caller's to keep.
-func loop(ctx context.Context, call func(attempt) (string, error), check func(text string, a attempt) ([]error, error), again func(n int, reasons []error)) error {
+//
+// purpose, rule or content, is the label under which loop counts every call for /metrics:
+// how it ended, how long it took, and why a complete reply was not accepted.
+func loop(ctx context.Context, purpose string, call func(attempt) (string, error), check func(text string, a attempt) ([]error, error), again func(n int, reasons []error)) error {
+	ended := func(outcome string) { callsTotal.WithLabelValues(purpose, outcome).Inc() }
 	a := attempt{maxTokens: MaxTokens}
 	failed := &Failed{}
 	for a.n = 1; a.n <= MaxAttempts; a.n++ {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		start := time.Now()
 		text, err := call(a)
+		callSeconds.WithLabelValues(purpose).Observe(time.Since(start).Seconds())
 		var reasons []error
 		cutOff := errors.Is(err, ErrTruncated)
 		switch {
 		case cutOff:
+			ended("truncated")
 			reasons = []error{err}
 		case err != nil:
+			ended(outcomeOf(err))
 			return err
 		default:
 			if reasons, err = check(text, a); err != nil || reasons == nil {
+				ended("accepted") // an error of check is an answer too: NothingApplies
 				return err
+			}
+			ended("invalid")
+			for _, reason := range reasons {
+				validationFailuresTotal.WithLabelValues(purpose, reasonCode(reason)).Inc()
 			}
 		}
 		failed.Attempts = append(failed.Attempts, reasons)

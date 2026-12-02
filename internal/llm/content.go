@@ -43,7 +43,7 @@ func Content(ctx context.Context, c Client, brief, note string, current *content
 		current = nil
 	}
 	var accepted content.Content
-	err := loop(ctx,
+	err := loop(ctx, "content",
 		func(a attempt) (string, error) {
 			on(Event{Attempt: a.n})
 			draft := fields{emit: func(field, text string) { on(Event{Attempt: a.n, Field: field, Text: text}) }}

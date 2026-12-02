@@ -55,6 +55,8 @@ type Campaign struct {
 	// CompletedAt is when the worker found no open message left, on the database clock. It is
 	// null until the campaign is completed.
 	CompletedAt *time.Time `json:"completed_at"`
+	// Delivery is null until the campaign is approved. Get counts it from the messages.
+	Delivery *Delivery `json:"delivery"`
 }
 
 // Rule is a stored rule as the API shows it.
@@ -75,6 +77,7 @@ type Summary struct {
 	Brief     string    `json:"brief"`
 	Status    string    `json:"status"`
 	CreatedAt time.Time `json:"created_at"`
+	Delivery  *Totals   `json:"delivery"` // null until the campaign is approved
 }
 
 func Create(ctx context.Context, db *pgxpool.Pool, brief string) (Campaign, error) {
@@ -96,6 +99,11 @@ func Get(ctx context.Context, db *pgxpool.Pool, id int64) (Campaign, error) {
 		Scan(&c.ID, &c.Brief, &c.Status, &c.Generating, &rule, &c.Content, &c.ContentVersion, &c.Lengths, &c.CreatedAt, &c.ApprovedAt, &c.CompletedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Campaign{}, ErrNotFound
+	}
+	if err == nil && c.ApprovedAt != nil {
+		var snap Snapshot
+		snap, err = Progress(ctx, db, id)
+		c.Delivery = snap.Delivery
 	}
 	if err != nil || rule == nil {
 		return c, err
@@ -120,22 +128,28 @@ func Get(ctx context.Context, db *pgxpool.Pool, id int64) (Campaign, error) {
 	return c, nil
 }
 
-// Status returns only the campaign's status. The dashboard stream reads it every second and
-// needs no audience.
-func Status(ctx context.Context, db *pgxpool.Pool, id int64) (string, error) {
-	var status string
-	err := db.QueryRow(ctx, `SELECT status FROM campaigns WHERE id = $1`, id).Scan(&status)
-	if errors.Is(err, pgx.ErrNoRows) {
-		err = ErrNotFound
-	}
-	return status, err
-}
-
-// List returns the newest campaigns, at most 50. A summary carries no audience, so listing
-// runs no audience query.
+// List returns the newest campaigns, at most 50, each approved one with the totals of its
+// messages. A summary carries no audience, so listing runs no audience query.
 func List(ctx context.Context, db *pgxpool.Pool) ([]Summary, error) {
-	rows, _ := db.Query(ctx, `SELECT id, brief, status, created_at FROM campaigns ORDER BY id DESC LIMIT 50`)
-	return pgx.CollectRows(rows, pgx.RowToStructByPos[Summary])
+	// The totals are counted per campaign: the index messages_dashboard covers that.
+	rows, _ := db.Query(ctx, `
+		SELECT c.id, c.brief, c.status, c.created_at, c.approved_at IS NOT NULL, t.total, t.sent, t.failed
+		FROM (SELECT id, brief, status, created_at, approved_at FROM campaigns ORDER BY id DESC LIMIT 50) c,
+		     LATERAL (SELECT count(*) FILTER (WHERE status <> 'skipped') AS total,
+		                     count(*) FILTER (WHERE status = 'sent') AS sent,
+		                     count(*) FILTER (WHERE status = 'failed') AS failed
+		              FROM messages WHERE campaign_id = c.id) t
+		ORDER BY c.id DESC`)
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Summary, error) {
+		var s Summary
+		var approved bool
+		var totals Totals
+		err := row.Scan(&s.ID, &s.Brief, &s.Status, &s.CreatedAt, &approved, &totals.Total, &totals.Sent, &totals.Failed)
+		if approved {
+			s.Delivery = &totals
+		}
+		return s, err
+	})
 }
 
 // audienceOpen holds the statuses in which the audience can still be derived.
@@ -303,22 +317,6 @@ func Cancel(ctx context.Context, db *pgxpool.Pool, id int64) error {
 	return transition(ctx, db, `
 		UPDATE campaigns SET status = 'cancelled', updated_at = now()
 		WHERE id = $1 AND status IN ('draft', 'audience_ready', 'content_ready', 'cancelled')`, id)
-}
-
-// Counts returns the campaign's message totals as counts[channel][status].
-func Counts(ctx context.Context, db *pgxpool.Pool, id int64) (map[string]map[string]int, error) {
-	rows, _ := db.Query(ctx, `SELECT channel, status, count(*) FROM messages WHERE campaign_id = $1 GROUP BY channel, status`, id)
-	counts := map[string]map[string]int{}
-	var channel, status string
-	var n int
-	_, err := pgx.ForEachRow(rows, []any{&channel, &status, &n}, func() error {
-		if counts[channel] == nil {
-			counts[channel] = map[string]int{}
-		}
-		counts[channel][status] = n
-		return nil
-	})
-	return counts, err
 }
 
 // Complete moves every sending campaign that has no open message left (pending, sending or

@@ -1,8 +1,4 @@
 // Client for the API, written from docs/API.md. A shape that changes there changes here.
-//
-// Two fields are in the contract and not in the backend yet: completed_at (item 11) and
-// delivery (item 12), on the campaign, on the list and in the events. Until then they arrive
-// missing, not null, so read them with `?.` and never assume the key is there.
 
 export type Status = 'draft' | 'audience_ready' | 'content_ready' | 'sending' | 'completed' | 'cancelled'
 export type Channel = 'sms' | 'email'
@@ -92,13 +88,8 @@ export interface Health {
   scenarios: { label: string; brief: string }[]
 }
 
-// One delivery event: three fields of the campaign under the same names.
-export interface Snapshot {
-  status: Status
-  completed_at: string | null
-  delivery: Delivery | null
-  counts?: Record<string, Record<string, number>> // the skeleton's shape, counts[channel][status], until item 12
-}
+// One delivery event: three fields of the campaign under the same names, so it merges into it.
+export type Snapshot = Pick<Campaign, 'status' | 'completed_at' | 'delivery'>
 
 // The five events of the content stream.
 export type ContentEvent =

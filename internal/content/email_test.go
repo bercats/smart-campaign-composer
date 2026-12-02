@@ -32,3 +32,34 @@ func TestEmailEscapesTheTextAndKeepsItsParagraphs(t *testing.T) {
 		t.Errorf("text became markup:\n%s", html)
 	}
 }
+
+// The Outlook wrapper is a comment, and html/template drops the comments of a layout without
+// a word. Each half is in the email once, around the paragraphs, and the same text in a
+// subject or a body stays text.
+func TestEmailKeepsTheOutlookWrapper(t *testing.T) {
+	const (
+		open  = `<!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" align="center"><tr><td><![endif]-->`
+		close = `<!--[if mso]></td></tr></table><![endif]-->`
+	)
+	html, err := content.Email("<!--[if mso]> konu", "İlk\n\n<!--[if mso]><table><![endif]--> son")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, half := range []string{open, close} {
+		if n := strings.Count(html, half); n != 1 {
+			t.Errorf("%q is in the email %d times, want 1:\n%s", half, n, html)
+		}
+	}
+	if o, c := strings.Index(html, open), strings.Index(html, close); o > strings.Index(html, "<p ") || c < strings.LastIndex(html, "</p>") {
+		t.Errorf("the wrapper is not around the paragraphs:\n%s", html)
+	}
+	// Two comments are the wrapper's own. A third would be campaign text that became markup.
+	if n := strings.Count(html, "<!--"); n != 2 {
+		t.Errorf("%d comments, want the wrapper's 2:\n%s", n, html)
+	}
+	for _, want := range []string{"<title>&lt;!--[if mso]&gt; konu</title>", ">&lt;!--[if mso]&gt;&lt;table&gt;&lt;![endif]--&gt; son</p>"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("the email does not hold %q:\n%s", want, html)
+		}
+	}
+}

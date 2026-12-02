@@ -32,8 +32,8 @@ Due on the night of Fri 4 Dec 2026 (case shared 27 Nov, 7 days). That is the off
 | 11 | Worker | yes | L | done |
 | 12 | Dashboard stream, metrics, health | no | S | todo |
 | 13 | Design handoff review | no | S | done |
-| 14 | Frontend: foundation, brief, audience | no | M | todo |
-| 15 | Frontend: content screen and email layout | no | L | todo |
+| 14 | Frontend: foundation, brief, audience | no | M | done |
+| 15 | Frontend: content screen and email layout | no | L | done |
 | 16 | Frontend: approval, dashboard, states | no | M | todo |
 | | **Cut line: core complete** | | | |
 | 17 | Scheduled sending (optional) | no | S | todo |
@@ -45,7 +45,7 @@ Due on the night of Fri 4 Dec 2026 (case shared 27 Nov, 7 days). That is the off
 - **Design track:** item 3, then the Claude Design session, then item 13, then items 14 to 16.
 - **Item 3 has no code dependency.** It can run in parallel with items 1 and 2 so the Design session starts sooner.
 - **A frontend item needs two things:** item 13 passed, and the endpoints it calls serving the shapes in `docs/API.md`. The logic behind them does not have to be final, because the demo fake (item 6) can produce every state.
-- **Until item 14,** every backend item keeps the skeleton's bare page able to complete the flow.
+- **Until item 14,** every backend item keeps the skeleton's bare page able to complete the flow. From item 14 on that is `web/src/BareSteps.vue`, until items 15 and 16 replace it.
 - **Fallback:** if item 13 has not passed by the evening of Wed 2 Dec, ship the bare page with minimal hand styling and say so in the README.
 
 ## Session protocol
@@ -621,6 +621,20 @@ Port notes:
 
 **Done when.** These screens match the handoff apart from item 13's cuts, and every state can be reached with the demo-fake scenarios.
 
+**Outcome** (Wed 2 Dec). Built as listed, in `web/src`. The evidence is in `DECISIONS.md` entry 21. What items 15 and 16 need to know:
+
+- **The bare steps live on in `web/src/BareSteps.vue`,** inside the new shell: the messages as three plain texts, "Approve and send", and a table of waiting and sent. Item 15 replaces its messages and item 16 the rest. Until then it is what completes the flow, so an item that changes a shape it reads keeps it working. It reads a delivery event in the contract's shape and in the skeleton's, so item 12 does not break it.
+- **Parts to reuse.** `AppIcon` (the handoff's icons as shapes), `StatusLabel`, `DropMenu`, `ConfirmDialog` (a native `<dialog>`). In `base.css`: the buttons, the card, the notices, the message card of S1 and S2, the skeleton and the motion classes. `steps.ts` holds the status-to-step rule, and `format.ts` the numbers, the word for people and the ages.
+- **No router.** The two routes are still read from `location.pathname`, and a link is a page load. Home leaves the new campaign's id in `sessionStorage` under `derive`. The campaign page finds the audience when it sees its own id there, once. A draft opened any other way starts nothing (A8).
+- **The tab's own generation.** `CampaignPage` holds `writing`, this tab asked for the messages, and `streaming`, its stream is open. The content screen sets `streaming` through `v-model:streaming`. "Edit brief" is disabled on it and on `generating` (cut 7).
+- **`tokens.css` is the handoff's file, byte for byte:** `diff design/tokens.css web/src/tokens.css` prints nothing. The values the frames use without a token are in `base.css`: `--warning-line`, `--danger-line`, `--accent-line`, `--shimmer`, `--radius-item` (6px) and `--radius-bar` (3px, for item 16).
+- **Three things are not the frames'.**
+  - The brief in a list row has a flex basis of 200px, where H1 has 280px. With 280 the row is 46px wider than Home's own column, so the frame itself wraps the age and the arrow under the status label at 1280. With 200 the row is one line at 1280. Kept: you confirmed it on 2 Dec.
+  - Hover styles, which the handoff does not draw. A secondary button, a chip and a menu item take `--bg`, the primary button `--ink-2`, a quiet one `--accent-tint`, the danger button a darker red. A press moves a button down 1px.
+  - A rule with no conditions shows A4's headline, then "No one fits "…"." and the hint line of A6.
+- **Wording added for one person and for several parts:** "1 person matches", "1 person matches, but has not opted in to SMS or email.", and "These parts of your brief couldn't be turned into a rule, so the audience is wider than they describe."
+- **How each state was reached,** on a stack with the demo fake. With the scenarios and by hand: H1, H2, H8, A1 to A4, A8 to A12, S1, S4, and A10 with a generation started by curl. The fake cannot produce the rest, so the page's `fetch` was answered from the browser console with the contract's shapes: A5, A6, A7, a rule with no conditions, H3 to H7, the facts of a sending and a completed row, S2 and the "changed in another tab" notice.
+
 ### 15. Frontend: content screen and email layout
 
 **Build.**
@@ -642,6 +656,22 @@ Port notes:
 - Item 13's cuts 1 to 5 and 7, and its port notes on the email window and the paced reveal.
 
 **Done when.** The screen matches the handoff apart from item 13's cuts, the preview shows exactly what the worker sends, and there is no `v-html` anywhere.
+
+**Outcome** (Wed 2 Dec). Built as listed: the layout in `internal/content`, the screen in `web/src/ContentStep.vue`. The evidence is in `DECISIONS.md` entry 21, "Port, part two". What items 16, 11 and 12 need to know:
+
+- **"Review and send" is a stand-in.** `ContentStep` emits `review`, and `CampaignPage` sets `reviewing`, which shows `BareSteps` with its "Approve and send" under the messages. Item 16 opens the approval dialog there instead. The editor can be open at that moment, and the bare button would approve the saved version under it: the dialog has to deal with that.
+- **`BareSteps.vue` is approval and delivery only.** Its messages are gone. The lines that read a delivery event, `rows` and `follow`, are as item 14 left them, so item 12 finds them unchanged.
+- **`content.Email` kept its signature,** so the worker of item 11 calls it as before. Only the bytes changed: the handoff's sample comes out at 2,226.
+- **Parts to reuse.** `SampleText` (a text with the sample person's first name tinted, for D6's SMS), `CharCounter`, `duration()` in `format.ts` (a motion token in milliseconds: never read one without its unit), the banner styles in `ContentStep.vue`, and the icons `stop` and `plus`.
+- **The email window is `sandbox="allow-same-origin"`,** the choice item 13 left open. The page reads the document's height on load and again whenever the frame's width changes, so the window fits the email at both widths and while the width eases. A bare `sandbox` cannot be measured, and a fixed height would cut a long email or leave a short one in a hole. No script runs in the frame either way: the sandbox has no `allow-scripts` and the answer's policy forbids them. `docs/API.md` says so.
+- **The editor and the note field are never open together.** "Ask for changes" is on the row that the editor replaces, as M9 draws it. So a note never meets unsaved text, and the page has no "save first" step.
+- **Three things are not the frames'.**
+  - The email window is 48px taller than M4's and its white card 24px narrower. The frame draws the email's inner card alone. The real email, which is what the frame shows, has its own grey margin of 24px and 12px around that card.
+  - M6 shows each problem at its field, as M10 does. With the API's `message` as the headline (cut 4) the banner no longer says what went wrong, so the fields do.
+  - A failure that is not a refusal, an unreachable Claude or a lost connection shows M8's card with the API's `message` as its headline.
+- **The stream's handling is inline** in `ContentStep.generate`, not a reducer. `web/src/reveal.test.ts` tests the helpers. Item 16 lists "the stream reducer": it decides whether to pull one out.
+- **Two shared styles changed, for every screen.** `.tabular` now holds against a component's `font` shorthand: tabular figures had been off everywhere since item 14. The counter's "116 / 160" measured 59px wide before and 66px after, which is the frame's. A disabled secondary button stays white, as H5, M13 and P5 draw it; a disabled primary one is still sunken.
+- **States with no frame,** built from existing parts: a draft that failed with a text missing shows that text empty, with the server's "is empty" at its field, and never the dots or the skeleton, which mean "being written"; a campaign approved or cancelled in another tab while this one writes or edits moves the page to what the campaign is now, with the "changed in another tab" notice.
 
 ### 16. Frontend: approval, dashboard, states
 
@@ -716,6 +746,8 @@ Sessions add to this list. Item 18 copies it into the README.
 - More than one email layout, and MJML.
 - Campaign names. The brief is the title.
 - Search, filters and paging in the campaign list. It shows the newest 50.
+- Arrow keys inside the two menus. Tab reaches their items, and Escape closes them.
+- A client-side router. A link between Home and a campaign is a page load.
 - Editing the audience's conditions directly. The brief is the only input.
 - Regenerating one channel alone, and a history of earlier versions.
 - A "preview as" switch between sample people.
@@ -730,4 +762,6 @@ Sessions add to this list. Item 18 copies it into the README.
 - Prompt caching. It is not set up: the rule request is about 1,600 input tokens, and whether that is enough to be cached was not measured.
 - The mock provider's ledger is in memory. It is lost when the provider restarts, grows until `POST /reset`, and keeps the recipient of a delivery but not the text.
 - The mock provider answers a key that comes back with another recipient or text as a repeat. A real one refuses that.
+- An email preview that fails to load. The window then shows the API's error as text, with no way to ask again but a reload.
+- A check of the Messages screen under the system's reduced-motion setting, and in Safari and Firefox. The script's reduced-motion path was driven in Chromium; the styles follow the tokens, which are 0ms there.
 - The mock provider's stats are not on the page and its port is not published. They are read with `docker compose exec mockprovider wget -qO- http://localhost:8082/stats`.

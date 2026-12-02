@@ -1,5 +1,21 @@
 import { expect, test, vi } from 'vitest'
-import { generateContent, ndjson } from './api'
+import { ApiError, cancelCampaign, generateContent, ndjson } from './api'
+
+test('a failed call is an ApiError with the envelope, or without one when the answer is not the api’s', async () => {
+  const answers = [
+    new Response('{"error":{"code":"wrong_status","message":"The campaign changed.","problems":[]},"campaign":{"id":7,"status":"sending"}}', { status: 409 }),
+    new Response('<html>502 Bad Gateway</html>', { status: 502, statusText: 'Bad Gateway' }), // nginx, while the api is down
+  ]
+  vi.stubGlobal('fetch', async () => answers.shift())
+
+  const conflict = await cancelCampaign('7').catch((e) => e)
+  const down = await cancelCampaign('7').catch((e) => e)
+  vi.unstubAllGlobals()
+
+  expect(conflict).toBeInstanceOf(ApiError)
+  expect(conflict).toMatchObject({ status: 409, code: 'wrong_status', message: 'The campaign changed.', campaign: { id: 7, status: 'sending' } })
+  expect(down).toMatchObject({ status: 502, code: 'internal', message: '502 Bad Gateway', problems: [], campaign: null })
+})
 
 test('generateContent sends the version the page shows', async () => {
   const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response('{"type":"attempt","attempt":1,"max_attempts":3}\n'))

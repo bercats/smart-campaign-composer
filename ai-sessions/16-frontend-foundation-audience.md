@@ -1,8 +1,8 @@
 # Session 16: Frontend foundation, brief and audience (work item 14)
 
-Work item 14, not a TDD item. The session first planned how its Docker stack would stay clear of a parallel session on work item 11: only host port 8080 is shared between stacks, so this worktree's stack went to port 8014 through an untracked Compose override. It then replaced the skeleton's bare page with the Claude Design handoff's Home and Audience screens inside a new campaign shell, compared them with the frames by measurement, showed every state in the browser, and kept the bare messages, approval and delivery steps so the flow still completes.
+Work item 14, not a TDD item. The session first planned how its Docker stack would stay clear of a parallel session on work item 11: only host port 8080 is shared between stacks, so this worktree's stack went to port 8014 through an untracked Compose override. It then replaced the skeleton's bare page with the Claude Design handoff's Home and Audience screens inside a new campaign shell, compared them with the frames by measurement, showed every state in the browser, and kept the bare messages, approval and delivery steps so the flow still completes. A second prompt kept the one place where the port departs from a frame, and reported text that streamed three times: that was the demo's three-failures scenario on a leftover test campaign.
 
-Claude Code session, 02 Dec 2026 08:15 to 02 Dec 2026 08:51 UTC. Model `claude-fable-5-2`. 1 prompts, 176 tool calls.
+Claude Code session, 02 Dec 2026 08:15 to 02 Dec 2026 09:03 UTC. Model `claude-fable-5-2`. 2 prompts, 192 tool calls.
 
 How this file was made: the app's session export is a raw transcript, and [render.py](render.py) turned it into this page.
 
@@ -11,7 +11,7 @@ How this file was made: the app's session export is a raw transcript, and [rende
 - Long tool results and long edits are cut, and each cut is marked. The full changes are in the commits.
 - Home directory paths, the local user name, email addresses, keys and a few private words are replaced.
 
-The last steps (this export, its commit, the merge to main and the closing message) happened after this export.
+The last steps (this second export, its commit, the merge to main and the closing message of the second prompt) happened after this export. Two commands that scanned the first export for private words are shown with those words replaced.
 
 ---
 
@@ -3178,3 +3178,341 @@ docs: item 14 done; the plan, decision 21 and the notes for the content screen c
 </details>
 
 **ToolSearch** `select:mcp__ccd_session_mgmt__export_transcript`
+
+**export_transcript** `{"session_id": "self"}`
+
+<details><summary>Result (1 lines)</summary>
+
+````text
+Exported this session's transcript "Work item 14 Docker planning" to ~/Downloads/session-export-1796201481303.zip (5 MB, 4934879 bytes). The zip holds the conversation transcript, its subagent transcripts and session metadata, not the app's logs; nothing was uploaded.
+````
+
+</details>
+
+**Bash**: Render the session export into the repository's session page
+
+````bash
+git log -3 --format='%s%n%b' -- ai-sessions/15-mock-provider.md | head -12; grep -n 'redact' ai-sessions/render.py | head -8; python3 -I ai-sessions/render.py ~/Downloads/session-export-1796201481303.zip ai-sessions/16-frontend-foundation-audience.md --title "Session 16: Frontend foundation, brief and audience (work item 14)" --summary "Work item 14, not a TDD item. The session first planned how its Docker stack would stay clear of a parallel session on work item 11: only host port 8080 is shared between stacks, so this worktree's stack went to port 8014 through an untracked Compose override. It then replaced the skeleton's bare page with the Claude Design handoff's Home and Audience screens inside a new campaign shell, compared them with the frames by measurement, showed every state in the browser, and kept the bare messages, approval and delivery steps so the flow still completes." --note "The last steps (this export, its commit, the merge to main and the closing message) happened after this export." 2>&1 | tail -12
+````
+
+<details><summary>Result (9 lines)</summary>
+
+````text
+docs: export the mock provider session (work item 10)
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+
+7:        --redact WORD ...
+21:and every word given with --redact (words no pattern can know, such as the names of
+320:    parser.add_argument("--redact", nargs="*", default=[], metavar="WORD", help="more private words to replace")
+328:    for word in args.redact:  # words no pattern can know, such as the names of connected services
+329:        text = re.sub(re.escape(word), "[redacted]", text, flags=re.I)
+wrote ai-sessions/16-frontend-foundation-audience.md: 3180 lines; replaced {'home paths': 100, 'user name': 34, 'emails': 0, 'keys': 0}
+````
+
+</details>
+
+**Bash**: Scan the rendered session page for personal data and service names
+
+````bash
+F=ai-sessions/16-frontend-foundation-audience.md && wc -c $F && grep -n -i -o -E '.{30}([redacted]|user|[redacted]|orbstack|bercats|sk-ant|api[_ -]?key.{0,20}=.{4}).{0,30}' $F | cut -c1-150 | sort | uniq -c | sort -rn | head -40
+````
+
+<details><summary>Result (4 lines)</summary>
+
+````text
+141214 ai-sessions/16-frontend-foundation-audience.md
+ugrep: error: error at position 350
+80-\xbf]*){4})(?:[^\n\x80-\xbf][\x80-\xbf]*){0,30}
+                     exceeds complexity limits___/
+````
+
+</details>
+
+**Bash**: Scan the rendered session page for names and service words
+
+````bash
+F=ai-sessions/16-frontend-foundation-audience.md && python3 -I - "$F" <<'EOF'
+import re, sys, collections
+text = open(sys.argv[1], encoding='utf-8').read()
+words = [[redacted],'user',[redacted],'orbstack','bercats','sk-ant',[redacted],'/Users/','Downloads']
+for w in words:
+    hits = [m.start() for m in re.finditer(re.escape(w), text, flags=re.I)]
+    if hits:
+        ctx = collections.Counter(text[max(0,h-35):h+len(w)+25].replace('\n',' ') for h in hits)
+        print(f'== {w}: {len(hits)}')
+        for c, n in ctx.most_common(3):
+            print('   ', n, '|', c)
+EOF
+````
+
+<details><summary>Result (15 lines)</summary>
+
+````text
+== linear: 3
+    1 | background:#F4F5F7} .sk{background:linear-gradient(90deg,#ECEEF1 0
+    1 | 00% 0}} .spin{animation:spin 800ms linear infinite} @keyframes spi
+    1 | deg)}} .turn{animation:spin 2400ms linear infinite} .draw path{str
+== orbstack: 7
+    1 | -composer/memory/docker-runtime-is-orbstack.md ~/.claude/projects/-U
+    1 | ``text --- name: docker-runtime-is-orbstack description: "Docker on 
+    1 | escription: "Docker on this Mac is OrbStack and may be stopped at se
+== bercats: 24
+    1 | " 	"strings" 	"time"  	"github.com/bercats/smart-campaign-composer/
+    1 | pec_test.go: OK 70:?   	github.com/bercats/smart-campaign-composer/
+    1 | [no test files] 71:ok  	github.com/bercats/smart-campaign-composer/
+== thy: 4
+    3 | ork-item-14-docker-f944d1-db-1 Healthy   Container work-item-14
+    1 | nd a socket check would report healthy before the real server i
+````
+
+</details>
+
+**Bash**: Check the session page, commit it and see whether main can fast-forward
+
+````bash
+F=ai-sessions/16-frontend-foundation-audience.md && sed -n '1,22p' $F | cut -c1-260 && grep -c '^### Claude' $F && grep -n '^## Prompt' $F | head && git add $F && git commit -q -m "docs: export the frontend foundation session (work item 14)
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>" && git log --oneline -4 && echo "--- main" && git log --oneline -2 main && git merge-base --is-ancestor main HEAD && echo "main is an ancestor: fast-forward possible" && git -C ~/projects/smart-campaign-composer status --short | head
+````
+
+<details><summary>Result (34 lines)</summary>
+
+````text
+# Session 16: Frontend foundation, brief and audience (work item 14)
+
+Work item 14, not a TDD item. The session first planned how its Docker stack would stay clear of a parallel session on work item 11: only host port 8080 is shared between stacks, so this worktree's stack went to port 8014 through an untracked Compose override.
+
+Claude Code session, 02 Dec 2026 08:15 to 02 Dec 2026 08:51 UTC. Model `claude-fable-5-2`. 1 prompts, 176 tool calls.
+
+How this file was made: the app's session export is a raw transcript, and [render.py](render.py) turned it into this page.
+
+- Kept: the prompts, Claude's replies and progress notes, every tool call with its key input, the plan, answers to questions, plan reviews, and the start of each tool result.
+- Left out: system and harness context, Claude's internal reasoning, the text of loaded skills, images, and the content of files written to the repository.
+- Long tool results and long edits are cut, and each cut is marked. The full changes are in the commits.
+- Home directory paths, the local user name, email addresses, keys and a few private words are replaced.
+
+The last steps (this export, its commit, the merge to main and the closing message) happened after this export.
+
+---
+
+## Prompt 1 (02 Dec 08:15 UTC)
+
+Let's start work item 14, but keep in mind that I will also create a parallel session for work item 11 since it is a backend item. So consider any docker clashes before starting and plan accordingly.
+
+### Claude
+1
+18:## Prompt 1 (02 Dec 08:15 UTC)
+735cefa docs: export the frontend foundation session (work item 14)
+5abe869 docs: item 14 done; the plan, decision 21 and the notes for the content screen carry it
+5029a6f feat(web): the handoff's Home and Audience screens in a campaign shell
+a147911 docs: export the mock provider session (work item 10)
+--- main
+a147911 docs: export the mock provider session (work item 10)
+… (cut; 34 lines in total)
+````
+
+</details>
+
+Everything is committed on the branch; main has not moved, so it can fast-forward. Merging now, as the session protocol asks.
+
+**Bash**: Fast-forward main to the branch and show the running containers
+
+````bash
+git -C ~/projects/smart-campaign-composer merge --ff-only claude/work-item-14-docker-f944d1 2>&1 | tail -4; git -C ~/projects/smart-campaign-composer log --oneline -4; git -C ~/projects/smart-campaign-composer status --short | head -5; cd ~/projects/smart-campaign-composer/.claude/worktrees/work-item-14-docker-f944d1 && git status --short | wc -l && docker ps --format '{{.Names}}\t{{.Ports}}' | sort
+````
+
+<details><summary>Result (17 lines)</summary>
+
+````text
+create mode 100644 web/src/format.ts
+ create mode 100644 web/src/steps.test.ts
+ create mode 100644 web/src/steps.ts
+ create mode 100644 web/src/tokens.css
+735cefa docs: export the frontend foundation session (work item 14)
+5abe869 docs: item 14 done; the plan, decision 21 and the notes for the content screen carry it
+5029a6f feat(web): the handoff's Home and Audience screens in a campaign shell
+a147911 docs: export the mock provider session (work item 10)
+?? design/handoff-README.html
+?? design/smart-campaign-composer-handoff.zip
+       0
+work-item-11-docker-b0ce5f-test-db-1	5432/tcp
+work-item-14-docker-f944d1-api-1	
+work-item-14-docker-f944d1-db-1	5432/tcp
+work-item-14-docker-f944d1-mockprovider-1	
+work-item-14-docker-f944d1-web-1	127.0.0.1:8014->80/tcp
+work-item-14-docker-f944d1-worker-1
+````
+
+</details>
+
+**Write** `~/.claude/projects/-Users-user-projects-smart-campaign-composer/memory/compare-frames-by-measurement.md` (19 lines)
+
+**Edit** `~/.claude/projects/-Users-user-projects-smart-campaign-composer/memory/MEMORY.md`
+
+<details><summary>Change</summary>
+
+Replaced:
+
+````text
+- [Integration tests from the host]
+````
+
+With:
+
+````text
+- [Compare frames by measurement](compare-frames-by-measurement.md) — serve design/frames on 8015, one script in both tabs; pane screenshots lag animations; fake states through `fetch`
+- [Integration tests from the host]
+````
+
+</details>
+
+**Next-step box**: Work item 14 is done and merged to main (735cefa): Home and the Audience step are the handoff's design, and make test is green. This worktree's stack runs on port 8014, clear of 8080 and of item 11. One list row departs from frame H1 and waits for your confirmation.
+
+Question: Keep the one-line campaign list row, which departs from frame H1? Buttons: Keep it, Match the frame.
+
+Work item 14 is done and merged to `main` (`735cefa`, fast-forward). `make test` is green: 9 Vitest tests in 3 files, the Go packages, and the 7 locked spec tests.
+
+#### Docker clashes with the item 11 session
+
+- **The only shared thing is host port 8080.** Containers, network, database volume and images are all named after the worktree directory, and `make test` publishes no port.
+- **This worktree never asks for 8080.** An untracked `compose.override.yaml` puts its web on **8014**. Compose loads it by itself, so `make up`, `make down` and `make test` here need no flags. Its name is in `.git/info/exclude`, so it cannot be committed.
+- **It held in practice.** Item 11's `test-db` container ran next to my stack with no clash.
+- **Future worktree sessions:** I saved a memory note telling them to take port 80NN for item NN. The item 11 session started before that note, so it may still bind 8080; that only collides with your own main-checkout stack.
+- **The bare page:** item 11 needs to watch a send in the browser, so the skeleton's messages, approval and delivery steps stay in `web/src/BareSteps.vue` inside the new shell. I ran the flow through them to "Sending" with 781 messages queued.
+- **Merge order:** I landed first. Item 11 has to rebase; the one place I expect a small conflict is the differences table at the end of `docs/API.md`, where we both delete adjacent rows.
+
+#### What was built
+
+- **Foundation:** `tokens.css` is the handoff's file byte for byte; `api.ts` is retyped from `docs/API.md`.
+- **Home:** all eight states (H1–H8).
+- **Campaign shell:** demo banner, header, stepper, "⋯" menu with the cancel dialog, and the brief strip with its editor.
+- **Audience step:** A1–A12, plus S1, S2, S4, the rule with no conditions, and cuts 5, 7 and 8.
+
+I compared A3 and H1 with the page by measured positions at 1280 wide; they match. Every state was shown in the browser. The ones the demo fake cannot produce (failed reading, nobody opted in, server error, Home's loading/failed/submitting states) I forced by faking the API's answers from the console.
+
+#### Where the port is not the frames'
+
+- **List row on Home.** Frame H1's row is 46px too wide for its own column, so the frame itself wraps the age and the arrow under the status label at 1280. I set the brief's flex basis to 200px instead of 280px, which puts the row back on one line. This breaks "port, do not restyle", so it is your call.
+- **Hover styles.** The handoff draws none and item 13 assigned them here; they use existing tokens.
+
+#### Review
+
+`/ponytail-review` found nothing that had to be fixed first and seven smaller things, all fixed: a stale "Show less", two missing tests, three client functions with no caller, a notice that blamed another tab for the page's own cancel, a late poll that could undo a cancel for two seconds, and missing arrow keys in the menus (now a named shortcut).
+
+#### Not verified
+
+- A6 and A7 on the very first reading started from Home. It is the same code as the edit flow, which I did drive, with one flag different.
+- Safari and Firefox; I only opened the page in Chromium.
+
+The stack is still up at http://localhost:8014 on the demo fake, with seven test campaigns. To stop it:
+
+```bash
+make down
+```
+
+Docs updated: `docs/PLAN.md` (status, notes for items 15 and 16), `DECISIONS.md` entry 21, `docs/API.md`, `CLAUDE.md`. The session is exported to `ai-sessions/16-frontend-foundation-audience.md`.
+
+Keep the one-line campaign list row, or match frame H1 (age and arrow wrapped under the status label)?
+
+## Prompt 2 (02 Dec 09:02 UTC)
+
+Keep it and a possible bug found by me: when the 'Write the messages' button is pressed and the relevant page is shown, the text is streamed in a loop of 3 times, it becomes static after the 3rd one.
+
+### Claude
+
+**Plan**
+
+- [ ] Reproduce the three-times streaming
+- [ ] Find the cause
+- [ ] Fix and test it
+- [ ] Record the confirmed list row, commit, merge
+
+**Bash**: List the campaigns and the API's recent content calls
+
+````bash
+curl -s localhost:8014/api/campaigns | python3 -I -c 'import json,sys; [print(c["id"], c["status"], c["created_at"][11:19], "|", c["brief"][-70:]) for c in json.load(sys.stdin)]'; echo "--- api log, content calls"; docker compose logs api --since 40m 2>&1 | grep -E 'content|audience' | tail -25 | cut -c1-220
+````
+
+<details><summary>Result (11 lines)</summary>
+
+````text
+7 audience_ready 08:44:43 |  kullanıcılara %30 indirim hatırlatması gönder. [demo: second attempt]
+6 audience_ready 08:44:42 |  kullanıcılara %30 indirim hatırlatması gönder. [demo: three failures]
+5 audience_ready 08:39:20 | ştırıyorum, mesajlarda tek tek saymana gerek yok, sadece fikir versin.
+4 cancelled 08:35:45 | Adana'daki kullanıcılara yeni mağaza açılışını duyur.
+3 draft 08:35:45 | n Antalya who haven't purchased in the last 60 days that we miss them.
+2 cancelled 08:35:44 | n ekleyen kullanıcılara ücretsiz kargo fırsatını duyur. [demo: nobody]
+1 completed 08:33:15 | i premium üyelere %30 indirim hatırlatması gönder. [demo: not applied]
+--- api log, content calls
+api-1  | 2026/12/02 08:45:07 INFO no valid content campaign=6 attempts="[[The SMS is 227 characters with the longest first name in the audience. The limit is 160.] [The SMS is 227 characters with the longest first name i
+api-1  | 2026/12/02 09:00:13 INFO no valid content campaign=6 attempts="[[The SMS is 227 characters with the longest first name in the audience. The limit is 160.] [The SMS is 227 characters with the longest first name i
+api-1  | 2026/12/02 09:00:39 INFO no valid content campaign=6 attempts="[[The SMS is 227 characters with the longest first name in the audience. The limit is 160.] [The SMS is 227 characters with the longest first name i
+````
+
+</details>
+
+**browser_batch** `{"actions": [{"name": "navigate", "input": {"url": "http://localhost:8014/campaigns/5"}}, {"name": "computer", "input": {"action": "wait", "duration": 1}}, {"name": "javascript_tool", "input": {"`
+
+**Plan**
+
+- [x] Reproduce the three-times streaming
+- [x] Find the cause
+- [ ] Record the confirmed list row
+- [ ] Re-export the session, commit, merge
+
+**Edit** `~/projects/smart-campaign-composer/.claude/worktrees/work-item-14-docker-f944d1/docs/PLAN.md`
+
+<details><summary>Change</summary>
+
+Replaced:
+
+````text
+so the frame itself wraps the age and the arrow under the status label at 1280. With 200 the row is one line at 1280.
+````
+
+With:
+
+````text
+so the frame itself wraps the age and the arrow under the status label at 1280. With 200 the row is one line at 1280. Kept: you confirmed it on 2 Dec.
+````
+
+</details>
+
+**Edit** `~/projects/smart-campaign-composer/.claude/worktrees/work-item-14-docker-f944d1/DECISIONS.md`
+
+<details><summary>Change</summary>
+
+Replaced:
+
+````text
+The port gives the brief a basis of 200px, where the frame has 280px, and the row is one line again.
+````
+
+With:
+
+````text
+The port gives the brief a basis of 200px, where the frame has 280px, and the row is one line again. It is the one place where the port restyles a frame, and it was put to the human, who kept it (2 Dec).
+- **A report that was the demo working.** After the merge the human saw the text stream three times and then stand still after "Write the messages". The api's log showed both runs on a campaign left over from this session's checks, whose brief ends in `[demo: three failures]`: three attempts, each refused at 227 of 160 characters, then the failure. The same button on a brief without a marker gave one `attempt` and `validated` in 3.9 seconds, and the text never started over. The bare step says so only in two plain lines, which item 15 replaces with M5 and M6.
+````
+
+</details>
+
+**Bash**: Check main and commit the two recorded outcomes
+
+````bash
+git log --oneline -2 main && git status --short && git add docs/PLAN.md DECISIONS.md && git commit -q -m "docs: the list row's departure from H1 is kept; a report of looping text was the demo's three failures
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>" && git log --oneline -1
+````
+
+<details><summary>Result (5 lines)</summary>
+
+````text
+735cefa docs: export the frontend foundation session (work item 14)
+5abe869 docs: item 14 done; the plan, decision 21 and the notes for the content screen carry it
+ M DECISIONS.md
+ M docs/PLAN.md
+96f7037 docs: the list row's departure from H1 is kept; a report of looping text was the demo's three failures
+````
+
+</details>

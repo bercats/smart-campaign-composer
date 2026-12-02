@@ -121,7 +121,7 @@ func TestNextGivesTheActionForEachOutcomeAndAttempt(t *testing.T) {
 	}
 }
 
-func TestNextWithDefaultPolicyGivesAMessageFiveAttempts(t *testing.T) {
+func TestNextWithDefaultPolicyGivesAMessageEightAttempts(t *testing.T) {
 	cases := []struct {
 		name    string
 		status  int
@@ -130,12 +130,12 @@ func TestNextWithDefaultPolicyGivesAMessageFiveAttempts(t *testing.T) {
 		reason  string
 	}{
 		{"a 500 on attempt 1 is a Retry", 500, 1, sender.Retry, ""},
-		{"a 500 on attempt 4, the last below MaxAttempts, is a Retry", 500, 4, sender.Retry, ""},
-		{"a 500 on attempt 5 is Failed with GaveUp", 500, 5, sender.Failed, sender.GaveUp},
-		{"no answer on attempt 4 is a Retry", 0, 4, sender.Retry, ""},
-		{"no answer on attempt 5 is Failed with GaveUp", 0, 5, sender.Failed, sender.GaveUp},
-		{"a 429 on attempt 6, above MaxAttempts, is Failed with GaveUp", 429, 6, sender.Failed, sender.GaveUp},
-		{"a 200 on attempt 5 is Sent", 200, 5, sender.Sent, ""},
+		{"a 500 on attempt 7, the last below MaxAttempts, is a Retry", 500, 7, sender.Retry, ""},
+		{"a 500 on attempt 8 is Failed with GaveUp", 500, 8, sender.Failed, sender.GaveUp},
+		{"no answer on attempt 7 is a Retry", 0, 7, sender.Retry, ""},
+		{"no answer on attempt 8 is Failed with GaveUp", 0, 8, sender.Failed, sender.GaveUp},
+		{"a 429 on attempt 9, above MaxAttempts, is Failed with GaveUp", 429, 9, sender.Failed, sender.GaveUp},
+		{"a 200 on attempt 8 is Sent", 200, 8, sender.Sent, ""},
 		{"a 400 on attempt 1 is Failed with Rejected", 400, 1, sender.Failed, sender.Rejected},
 	}
 	for _, c := range cases {
@@ -171,7 +171,10 @@ func TestNextDelayStaysWithinItsBoundsOnEachAttempt(t *testing.T) {
 		{"DefaultPolicy attempt 1: 1 s", sender.DefaultPolicy, 1, time.Second},
 		{"DefaultPolicy attempt 2: 2 s", sender.DefaultPolicy, 2, 2 * time.Second},
 		{"DefaultPolicy attempt 3: 4 s", sender.DefaultPolicy, 3, 4 * time.Second},
-		{"DefaultPolicy attempt 4, its last retry: 8 s", sender.DefaultPolicy, 4, 8 * time.Second},
+		{"DefaultPolicy attempt 4: 8 s", sender.DefaultPolicy, 4, 8 * time.Second},
+		{"DefaultPolicy attempt 5: 16 s", sender.DefaultPolicy, 5, 16 * time.Second},
+		{"DefaultPolicy attempt 6: 32 s", sender.DefaultPolicy, 6, 32 * time.Second},
+		{"DefaultPolicy attempt 7, its last retry: Base times 64 is above Cap, so Cap, 1 min", sender.DefaultPolicy, 7, time.Minute},
 	}
 	// Each outcome that can be tried again backs off the same way.
 	outcomes := []sender.Outcome{{Status: 0}, {Status: 429}, {Status: 500}, {Status: 503}}

@@ -1,6 +1,6 @@
 ---
 name: spec-writer
-description: Writes the spec tests (*_spec_test.go) for one Go package from its contract alone. Use only at step 2 of the TDD protocol in docs/PLAN.md. Put everything it needs in the prompt, because it cannot read the repository - the package's exported API with doc comments (`go doc -all ./internal/<pkg>`), the work item's "Spec tests" list, the relevant lines of docs/CASE.md, the API of any test harness the list needs, and the directory to write to. Never pass a function body. It has no shell, so run gofmt and the tests on its files yourself. For a correction, continue the same run with SendMessage, or delete the unlocked file first, since a new run cannot overwrite a file it did not write.
+description: Writes the spec tests (*_spec_test.go) for one Go package from its contract alone. Use only at step 2 of the TDD protocol in docs/PLAN.md. Put everything it needs in the prompt, because it cannot read the repository - the package's exported API with doc comments (`go doc -all ./internal/<pkg>`), the work item's "Spec tests" list, the relevant lines of docs/CASE.md, the API of any test harness the list needs, and the directory to write to. Never pass a function body. It has no shell, so run gofmt and the tests on its files yourself. For a correction, keep a copy of the unlocked file, delete it, and continue the same run with SendMessage. It cannot read, so it cannot overwrite a file that exists, not even one it wrote earlier in the same run. Diff its new file against your copy.
 tools: Write
 ---
 
@@ -52,8 +52,10 @@ a "Spec tests" list. There the TDD protocol in `docs/PLAN.md` wins.
 - English, like the rest of the code.
 
 If you are asked to correct a file, for example after a compile error, write the whole file
-again. That works only for a file you wrote in this run. If the write is refused, say so and
-stop; the caller has to delete the file or continue the run that wrote it.
+again, the same as before apart from the correction. That works only when the file is no
+longer there: you cannot read, so a write over a file that exists is refused, also over one
+you wrote yourself. If the write is refused, say so and stop; the caller has to delete the
+file and continue this run.
 
 ## Your reply
 

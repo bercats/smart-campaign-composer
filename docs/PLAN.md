@@ -29,7 +29,7 @@ Due on the night of Fri 4 Dec 2026 (case shared 27 Nov, 7 days). That is the off
 | 8 | Evals and model defaults | no | M | done |
 | 9 | Approval and materialization | yes | M | done |
 | 10 | Mock provider | no | M | done |
-| 11 | Worker | yes | L | todo |
+| 11 | Worker | yes | L | done |
 | 12 | Dashboard stream, metrics, health | no | S | todo |
 | 13 | Design handoff review | no | S | done |
 | 14 | Frontend: foundation, brief, audience | no | M | todo |
@@ -544,6 +544,16 @@ Needs an API key. Never part of `make test`. Use the eval guide in the `claude-a
 - `/health`: database ping and LLM mode on api; database ping on worker.
 - Decide whether a retry in flight counts as Waiting, as `docs/API.md` says now, or as Retrying (item 13, cut 6).
 
+**From item 11.**
+
+- A failed row has `last_error`, one of `rejected`, `gave_up` and `too_long`, so the failures of `delivery` are one GROUP BY. A row skipped at send looks like one skipped at approval, except that its `attempts` is 1.
+- A retry in flight is a `sending` row with `attempts` above 1. That is what the Waiting or Retrying decision can count.
+- `completed_at` is set by the worker, up to a second after the last message ended, in `campaign.Complete`.
+- Retries wait behind the first attempts that were due before them. In a run of 8,002 messages "retry" grew to about 400 on each channel and drained in the last ten seconds, so near the end the rate is the rate of retries.
+- The provider fails by default now. The same run ended with 72 messages `rejected` and 1 `gave_up`, and about one message in ten took more than one attempt.
+- The place for the worker's counters is where an attempt ends: `finalize` in `internal/sender/sender.go` has the channel, the attempt number and the status. The worker's `/health` on 8081 is still the skeleton's and always answers ok.
+- An existing database volume has no `completed_at` column: `make reset` once after this item.
+
 **Done when.**
 
 - The bare page follows a running campaign live and survives a refresh.
@@ -641,6 +651,8 @@ Port notes:
 - Dashboard: per-channel progress, retrying, failed with reasons, skipped, send rate, completed. "Finishing up" follows item 13's cut 6.
 - Remaining states on every screen: loading, empty, not found, server error, refresh at every step.
 - Vitest tests for the stream reducer and the helpers.
+
+**From item 11.** A message that `gave_up` may have reached the person: the provider can deliver it and lose the answer every time. The dashboard's words for it should say that sending was given up, not that nothing arrived. "Retrying" stays high until the first attempts are through and falls at the end.
 
 **From item 9.** Approve sends the `content_version` of the campaign the dialog shows. A repeat answers 200, so a double click needs no special case. Approve can answer 409 `audience_empty` when everyone withdrew consent after the copy was saved. `POST /campaigns/{id}/cancel` exists and has no button yet; a repeat answers 200.
 

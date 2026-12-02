@@ -157,6 +157,14 @@ export const deriveAudience = (id: string, brief?: string) =>
 export const approve = (id: string, content_version: number) =>
   call<Campaign>('POST', `/campaigns/${id}/approve`, { content_version })
 export const cancelCampaign = (id: string) => call<Campaign>('POST', `/campaigns/${id}/cancel`)
+// What the server thinks of edited texts, with its lengths. Nothing is saved.
+export const checkContent = (id: string, content: Content) =>
+  call<{ problems: Problem[]; lengths: NonNullable<Campaign['lengths']> }>('POST', `/campaigns/${id}/content/check`, content)
+// content_version is the version the editor started from. On 422 nothing is saved.
+export const saveContent = (id: string, content_version: number, content: Content) =>
+  call<Campaign>('PUT', `/campaigns/${id}/content`, { content_version, ...content })
+// The saved email in the layout, for the first person of the sample: the worker's bytes.
+export const emailPreviewURL = (id: string) => `/api/campaigns/${id}/email-preview`
 
 // Generation is a POST read as a stream, never an EventSource: a reconnect must not start a second generation.
 // content_version is the version the page shows: the server refuses to write over copy it has not shown.

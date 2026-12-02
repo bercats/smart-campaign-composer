@@ -30,6 +30,8 @@ const shapes = {
   cross: [['path', { d: 'M6 6l12 12M18 6L6 18' }]],
   pencil: [['path', { d: 'M4 20l1-4.5L16.5 4a2.1 2.1 0 013 3L8 18.5z' }]],
   retry: [['path', { d: 'M19.5 12a7.5 7.5 0 11-2.2-5.3M19.5 4v4h-4' }]],
+  plus: [['path', { d: 'M12 5v14M5 12h14' }]],
+  stop: [['rect', { x: 6.5, y: 6.5, width: 11, height: 11, rx: 1.5 }]],
   spinner: [
     ['circle', { cx: 12, cy: 12, r: 8.5, opacity: 0.3 }],
     ['path', { d: 'M12 3.5a8.5 8.5 0 018.5 8.5' }],

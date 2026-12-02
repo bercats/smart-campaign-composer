@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
 import type { ApiError, Campaign } from './api'
-import { num } from './format'
+import { duration, num } from './format'
 
 // The Audience step: how many people, who they are, and how many each channel can reach.
 const props = defineProps<{
@@ -32,14 +32,12 @@ watch(
   () => (props.deriving ? undefined : audience.value?.matched),
   (to, from) => {
     if (to === undefined) return
-    // The token is written 600ms, and the build's minifier turns that into .6s.
-    const token = getComputedStyle(document.documentElement).getPropertyValue('--dur-count').trim()
-    const duration = parseFloat(token) * (token.endsWith('ms') ? 1 : 1000)
-    if (from !== undefined || !duration || shown.value === to) return void (shown.value = to)
+    const lasts = duration('--dur-count')
+    if (from !== undefined || !lasts || shown.value === to) return void (shown.value = to)
     const start = performance.now()
     const tick = (now: number) => {
       if (audience.value?.matched !== to) return
-      const t = Math.min(1, (now - start) / duration)
+      const t = Math.min(1, (now - start) / lasts)
       shown.value = Math.round(to * (1 - (1 - t) ** 3))
       if (t < 1) requestAnimationFrame(tick)
     }

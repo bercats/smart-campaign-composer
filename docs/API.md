@@ -408,7 +408,7 @@ On `stale_version` the page keeps the marketer's text, adopts the new version nu
 - **200** `text/html; charset=utf-8`: the saved subject and body in the email layout, rendered for `audience.sample[0]`. It is byte for byte what the worker sends to that person.
 - **404** `not_found` when the campaign does not exist or has no content.
 
-The page loads it as the `src` of an `<iframe sandbox>`. The HTML contains no script, and the answer carries `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'`, so it runs none even when it is opened outside the iframe. The phone and desktop widths are the iframe's width, 320 or 600 pixels. Inside the preview the sample name is plain text like the rest: the page can mark it only in text it renders itself.
+The page loads it as the `src` of an `<iframe sandbox="allow-same-origin">`. That one token lets the page read the height of the document, so the window fits the email; it allows no script. The HTML contains no script, and the answer carries `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'`, so it runs none even when it is opened outside the iframe. The phone and desktop widths are the iframe's width, 320 or 600 pixels. Inside the preview the sample name is plain text like the rest: the page can mark it only in text it renders itself.
 
 ### POST /campaigns/{id}/approve
 

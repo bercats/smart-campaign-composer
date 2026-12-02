@@ -33,7 +33,7 @@ Due on the night of Fri 4 Dec 2026 (case shared 27 Nov, 7 days). That is the off
 | 12 | Dashboard stream, metrics, health | no | S | todo |
 | 13 | Design handoff review | no | S | done |
 | 14 | Frontend: foundation, brief, audience | no | M | done |
-| 15 | Frontend: content screen and email layout | no | L | todo |
+| 15 | Frontend: content screen and email layout | no | L | done |
 | 16 | Frontend: approval, dashboard, states | no | M | todo |
 | | **Cut line: core complete** | | | |
 | 17 | Scheduled sending (optional) | no | S | todo |
@@ -647,6 +647,22 @@ Port notes:
 
 **Done when.** The screen matches the handoff apart from item 13's cuts, the preview shows exactly what the worker sends, and there is no `v-html` anywhere.
 
+**Outcome** (Wed 2 Dec). Built as listed: the layout in `internal/content`, the screen in `web/src/ContentStep.vue`. The evidence is in `DECISIONS.md` entry 21, "Port, part two". What items 16, 11 and 12 need to know:
+
+- **"Review and send" is a stand-in.** `ContentStep` emits `review`, and `CampaignPage` sets `reviewing`, which shows `BareSteps` with its "Approve and send" under the messages. Item 16 opens the approval dialog there instead. The editor can be open at that moment, and the bare button would approve the saved version under it: the dialog has to deal with that.
+- **`BareSteps.vue` is approval and delivery only.** Its messages are gone. The lines that read a delivery event, `rows` and `follow`, are as item 14 left them, so item 12 finds them unchanged.
+- **`content.Email` kept its signature,** so the worker of item 11 calls it as before. Only the bytes changed: the handoff's sample comes out at 2,226.
+- **Parts to reuse.** `SampleText` (a text with the sample person's first name tinted, for D6's SMS), `CharCounter`, `duration()` in `format.ts` (a motion token in milliseconds: never read one without its unit), the banner styles in `ContentStep.vue`, and the icons `stop` and `plus`.
+- **The email window is `sandbox="allow-same-origin"`,** the choice item 13 left open. The page reads the document's height on load and again whenever the frame's width changes, so the window fits the email at both widths and while the width eases. A bare `sandbox` cannot be measured, and a fixed height would cut a long email or leave a short one in a hole. No script runs in the frame either way: the sandbox has no `allow-scripts` and the answer's policy forbids them. `docs/API.md` says so.
+- **The editor and the note field are never open together.** "Ask for changes" is on the row that the editor replaces, as M9 draws it. So a note never meets unsaved text, and the page has no "save first" step.
+- **Three things are not the frames'.**
+  - The email window is 48px taller than M4's and its white card 24px narrower. The frame draws the email's inner card alone. The real email, which is what the frame shows, has its own grey margin of 24px and 12px around that card.
+  - M6 shows each problem at its field, as M10 does. With the API's `message` as the headline (cut 4) the banner no longer says what went wrong, so the fields do.
+  - A failure that is not a refusal, an unreachable Claude or a lost connection shows M8's card with the API's `message` as its headline.
+- **The stream's handling is inline** in `ContentStep.generate`, not a reducer. `web/src/reveal.test.ts` tests the helpers. Item 16 lists "the stream reducer": it decides whether to pull one out.
+- **Two shared styles changed, for every screen.** `.tabular` now holds against a component's `font` shorthand: tabular figures had been off everywhere since item 14. The counter's "116 / 160" measured 59px wide before and 66px after, which is the frame's. A disabled secondary button stays white, as H5, M13 and P5 draw it; a disabled primary one is still sunken.
+- **States with no frame,** built from existing parts: a draft that failed with a text missing shows that text empty, with the server's "is empty" at its field, and never the dots or the skeleton, which mean "being written"; a campaign approved or cancelled in another tab while this one writes or edits moves the page to what the campaign is now, with the "changed in another tab" notice.
+
 ### 16. Frontend: approval, dashboard, states
 
 **Build.**
@@ -731,4 +747,6 @@ Sessions add to this list. Item 18 copies it into the README.
 - Prompt caching. It is not set up: the rule request is about 1,600 input tokens, and whether that is enough to be cached was not measured.
 - The mock provider's ledger is in memory. It is lost when the provider restarts, grows until `POST /reset`, and keeps the recipient of a delivery but not the text.
 - The mock provider answers a key that comes back with another recipient or text as a repeat. A real one refuses that.
+- An email preview that fails to load. The window then shows the API's error as text, with no way to ask again but a reload.
+- A check of the Messages screen under the system's reduced-motion setting, and in Safari and Firefox. The script's reduced-motion path was driven in Chromium; the styles follow the tokens, which are 0ms there.
 - The mock provider's stats are not on the page and its port is not published. They are read with `docker compose exec mockprovider wget -qO- http://localhost:8082/stats`.

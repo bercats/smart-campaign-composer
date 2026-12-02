@@ -480,7 +480,7 @@ Needs an API key. Never part of `make test`. Use the eval guide in the `claude-a
   - 5xx, timeout and network error retry with exponential backoff and full jitter.
   - Any other 4xx fails.
   - Exhausted attempts fail.
-  - Starting values: 5 attempts, base 1 s, cap 60 s.
+  - Starting values: 5 attempts, base 1 s, cap 60 s. The attempts became 8 on 2026-12-02 (decision 12).
 - Claim, per channel: one statement moves a batch to `sending` with `SKIP LOCKED`, sets `locked_at` and increments `attempts`.
 - Send:
   1. Load the user.
@@ -550,7 +550,7 @@ Needs an API key. Never part of `make test`. Use the eval guide in the `claude-a
 - A retry in flight is a `sending` row with `attempts` above 1. That is what the Waiting or Retrying decision can count.
 - `completed_at` is set by the worker, up to a second after the last message ended, in `campaign.Complete`.
 - Retries wait behind the first attempts that were due before them. In a run of 8,002 messages "retry" grew to about 400 on each channel and drained in the last ten seconds, so near the end the rate is the rate of retries.
-- The provider fails by default now. The same run ended with 72 messages `rejected` and 1 `gave_up`, and about one message in ten took more than one attempt.
+- The provider fails by default now. The same run ended with 72 messages `rejected`, and about one message in ten took more than one attempt. With five attempts one message also `gave_up`; with eight none did.
 - The place for the worker's counters is where an attempt ends: `finalize` in `internal/sender/sender.go` has the channel, the attempt number and the status. The worker's `/health` on 8081 is still the skeleton's and always answers ok.
 - An existing database volume has no `completed_at` column: `make reset` once after this item.
 
@@ -735,8 +735,8 @@ Sessions add to this list. Item 18 copies it into the README.
 - GSM-7 and UCS-2 SMS segmenting. Limits are counted in Unicode code points.
 - More than one worker process. The rate limiter lives in the process.
 - Sharing the send rate between campaigns. Messages go out in the order they became due, so a campaign approved during another waits for it, and a retry waits behind the first attempts that were due before it.
-- A message that gave up may have been delivered. The provider can deliver a message and lose its answer on every attempt, and it offers no way to ask afterwards. Seen once in 8,002 messages under the default failure rates.
-- A provider that is down. A message uses its five attempts in about 8 seconds on average and 15 at most, so an outage longer than that fails the messages the worker takes during it, and nothing sends them again.
+- A message that gave up may have been delivered. The provider can deliver a message and lose its answer on every attempt, and it offers no way to ask afterwards. Seen once in 8,002 messages under the default failure rates when a message had five attempts, and not at all with eight.
+- A provider that is down for more than a minute or two. A message waits at most 1, 2, 4, 8, 16, 32 and 60 seconds between its eight attempts, about a minute on average and two at most. An outage longer than that fails the messages the worker takes during it, and nothing sends them again.
 - A provider without idempotency keys.
 - Rules with OR across different fields. `in` covers alternatives within one field.
 - Cancelling a campaign after sending has started.

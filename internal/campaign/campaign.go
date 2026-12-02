@@ -50,6 +50,9 @@ type Campaign struct {
 	// ApprovedAt is when sending started, on the database clock. It is null until the campaign
 	// is approved and never changes afterwards.
 	ApprovedAt *time.Time `json:"approved_at"`
+	// CompletedAt is when the worker found no open message left, on the database clock. It is
+	// null until the campaign is completed.
+	CompletedAt *time.Time `json:"completed_at"`
 }
 
 // Rule is a stored rule as the API shows it.
@@ -86,9 +89,9 @@ func Get(ctx context.Context, db *pgxpool.Pool, id int64) (Campaign, error) {
 	var c Campaign
 	var rule *segment.Rule
 	err := db.QueryRow(ctx, `
-		SELECT id, brief, status, NOT `+free+`, rule, content, content_version, lengths, created_at, approved_at
+		SELECT id, brief, status, NOT `+free+`, rule, content, content_version, lengths, created_at, approved_at, completed_at
 		FROM campaigns WHERE id = $1`, id).
-		Scan(&c.ID, &c.Brief, &c.Status, &c.Generating, &rule, &c.Content, &c.ContentVersion, &c.Lengths, &c.CreatedAt, &c.ApprovedAt)
+		Scan(&c.ID, &c.Brief, &c.Status, &c.Generating, &rule, &c.Content, &c.ContentVersion, &c.Lengths, &c.CreatedAt, &c.ApprovedAt, &c.CompletedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Campaign{}, ErrNotFound
 	}

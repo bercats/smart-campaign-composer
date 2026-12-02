@@ -4,6 +4,7 @@ import AppIcon from './AppIcon.vue'
 import AudienceStep from './AudienceStep.vue'
 import BareSteps from './BareSteps.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
+import ContentStep from './ContentStep.vue'
 import DropMenu from './DropMenu.vue'
 import StatusLabel from './StatusLabel.vue'
 import { ApiError, type Campaign, cancelCampaign, deriveAudience, getCampaign } from './api'
@@ -27,6 +28,7 @@ const asking = ref<'cancel' | 'brief'>() // the open dialog
 const cancelling = ref(false)
 const writing = ref(false) // this tab asked for the messages
 const streaming = ref(false) // and its generation is running
+const reviewing = ref(false) // "Review and send" was pressed; until item 16 that shows the bare approval
 const briefText = ref<HTMLElement>()
 
 const status = computed(() => campaign.value?.status)
@@ -63,10 +65,11 @@ async function show() {
 // pageshow, not onMounted: it also fires when Back restores this page from the browser's memory.
 addEventListener('pageshow', show)
 
-// A 409 carries the campaign as it is now. The notice is for a state this page did not show:
-// an action that lost a race to this tab's own cancel finds the status it already has.
+// A 409 carries the campaign as it is now. The notice is for a state this page did not show,
+// a status or messages of another tab: an action that lost a race to this tab's own cancel
+// finds the status it already has.
 function adopt(current: Campaign) {
-  changed.value = current.status !== status.value
+  changed.value = current.status !== status.value || current.content_version !== campaign.value?.content_version
   campaign.value = current
 }
 
@@ -87,7 +90,7 @@ async function derive(brief?: string) {
   editing.value = false
   try {
     campaign.value = await deriveAudience(props.id, brief)
-    writing.value = false // the messages, if there were any, are discarded with the old audience
+    writing.value = reviewing.value = false // the messages, if there were any, are discarded with the old audience
     expanded.value = false // the new brief is measured again from two lines
   } catch (e) {
     if (e instanceof ApiError && e.campaign) adopt(e.campaign)
@@ -231,7 +234,7 @@ onBeforeUnmount(() => {
     </div>
   </section>
 
-  <main class="column" :aria-busy="!campaign && !fault">
+  <main class="column" :class="{ close: step > 1 }" :aria-busy="!campaign && !fault">
     <div v-if="changed" class="changed rise" role="status">
       <AppIcon name="info" :size="18" />
       <span>This campaign changed in another tab. Showing the latest.</span>
@@ -286,7 +289,18 @@ onBeforeUnmount(() => {
         @edit="edit"
         @retry="derive(editing ? draft : undefined)"
       />
-      <BareSteps v-else v-model="campaign" v-model:streaming="streaming" :start="writing" />
+      <ContentStep
+        v-else-if="step === 2"
+        v-model="campaign"
+        v-model:streaming="streaming"
+        :start="writing"
+        @adopt="adopt"
+        @stop="writing = false"
+        @edit-brief="edit"
+        @review="reviewing = true"
+      />
+      <!-- Until item 16: the skeleton's approval, under the messages, and its delivery. -->
+      <BareSteps v-if="step === 3 || (step === 2 && reviewing && status === 'content_ready' && !streaming)" v-model="campaign" />
     </template>
   </main>
 
@@ -545,6 +559,15 @@ main {
   flex-direction: column;
   gap: var(--space-6);
   padding-block: var(--space-6) var(--space-8);
+}
+
+/* Past the Audience step the frames set their parts closer, and their banners lower (M17). */
+main.close {
+  gap: var(--space-5);
+}
+
+main.close .notice {
+  padding-block: var(--space-3);
 }
 
 .changed {

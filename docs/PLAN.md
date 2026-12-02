@@ -30,7 +30,7 @@ Due on the night of Fri 4 Dec 2026 (case shared 27 Nov, 7 days). That is the off
 | 9 | Approval and materialization | yes | M | done |
 | 10 | Mock provider | no | M | done |
 | 11 | Worker | yes | L | done |
-| 12 | Dashboard stream, metrics, health | no | S | todo |
+| 12 | Dashboard stream, metrics, health | no | S | done |
 | 13 | Design handoff review | no | S | done |
 | 14 | Frontend: foundation, brief, audience | no | M | done |
 | 15 | Frontend: content screen and email layout | no | L | done |
@@ -542,7 +542,7 @@ Needs an API key. Never part of `make test`. Use the eval guide in the `claude-a
   - LLM calls by purpose and outcome, validation failures by reason, LLM latency
   - send attempts by channel and result, retries, queue depth, send latency
 - `/health`: database ping and LLM mode on api; database ping on worker.
-- Decide whether a retry in flight counts as Waiting, as `docs/API.md` says now, or as Retrying (item 13, cut 6).
+- Decide whether a retry in flight counts as Waiting, as `docs/API.md` says now, or as Retrying (item 13, cut 6). **Decided: Retrying** (decision 39). In `delivery` such a row counts under `retry`, so the page's rule did not change.
 
 **From item 11.**
 
@@ -559,6 +559,8 @@ Needs an API key. Never part of `make test`. Use the eval guide in the `claude-a
 - The bare page follows a running campaign live and survives a refresh.
 - The metrics move during a run.
 - Health reports unhealthy when the database is stopped.
+
+**Outcome.** All three hold on the running stack; the numbers are in `DECISIONS.md`, decision 39. `/metrics` and the worker's `/health` are read with `docker compose exec`, as `docs/API.md` shows under "Health and metrics for an operator": nginx answers 404 for `/api/metrics`.
 
 ### 13. Design handoff review
 
@@ -590,7 +592,7 @@ Cuts, each because the contract cannot supply what the frame shows:
 3. **M6's counters come from `content/check`,** called once with the draft. The `failed` event carries problems and no lengths.
 4. **Error text is the API's `message`,** not the frame's wording: under the field in M10, as the headline of M6 (`failed.message`), and in M5's status line, where the first problem's `message` is followed by "Claude is rewriting it."
 5. **Campaign text carries no `lang` attribute,** in the page and in the email. The campaign has no language field. Without the attribute, never apply `text-transform` to campaign text: uppercase would turn i into I, not İ.
-6. **"Finishing up" shows while the status is `sending` and `pending` is 0 on both channels.** A retry in flight counts as Waiting, so D3's legend can read "Waiting 1" for a moment. The page shows no time left and no speed line in this state, as D3 does, even while `rate_per_second` is still above 0: the retries wait on their backoff, not on the rate. Item 12 decides whether to count it as Retrying instead.
+6. **"Finishing up" shows while the status is `sending` and nothing is Waiting: `pending` and `sending` are 0 on both channels.** The page shows no time left and no speed line in this state, as D3 does, even while `rate_per_second` is still above 0: the retries wait on their backoff, not on the rate. Item 12 decided that a retry in flight counts as Retrying (decision 39), so D3's legend never reads "Waiting" over retries. Before that decision this cut said "`pending` is 0" and allowed "Waiting 1 for a moment"; measured, it was up to 56 on a channel for ten seconds.
 7. **"Edit brief" is disabled while a generation runs** (A10, M1 to M3, M5, M12, M13): while the tab's own stream is open, or while `generating` is true. The tab that owns the stream holds a campaign fetched before the lease was taken, so the flag alone misses it. The API would answer 409 `generating`.
 8. **"Write the messages" is disabled while the brief is being edited** (A9). It would write for the old brief.
 
@@ -684,6 +686,16 @@ Port notes:
 
 **From item 11.** A message that `gave_up` may have reached the person: the provider can deliver it and lose the answer every time. The dashboard's words for it should say that sending was given up, not that nothing arrived. "Retrying" stays high until the first attempts are through and falls at the end.
 
+**From item 12.**
+
+- The campaign carries `delivery`, and a snapshot is `{status, completed_at, delivery}`: the page renders from `GET /campaigns/{id}` and merges each snapshot into the campaign it holds (`BareSteps.vue` does this in one line). `followDelivery` is only for a `sending` campaign; the server ends the stream after the first snapshot of another status.
+- A retry that is with the worker counts under `retry`. So Waiting is `pending + sending`, Retrying is `retry`, and "Finishing up" is `sending` with nothing Waiting on either channel.
+- What a run of 8,002 messages looks like, one snapshot a second for 53 seconds: Waiting falls by about 100 a second on each channel; `sending` stays near 55 (the claimed batch) until the first attempts are through; Retrying grows to about 400 on each channel and drains in the last ten seconds; `rate_per_second` reads 65 to 77 in the first three seconds and then 87 to 92, because it counts messages sent and one attempt in ten fails. The last few retries wait on their backoff: for five seconds the rate fell from 51 to 3 with two messages left, which is the "no estimate" case.
+- The first snapshot after approval has a rate of 0 and everything Waiting (D1).
+- `docs/DESIGN_BRIEF.md` still words `gave_up` as "gave up after five tries". The policy has eight attempts since item 11. Use words without a number.
+- The home list has the three totals now; `HomePage.vue` already reads them.
+- The server keeps the stream open when a snapshot fails, so a database that is away for some seconds only pauses the numbers. Two cases are left for D7, "Reconnecting": nginx closes a stream that was silent for 150 seconds, and an api that restarts drops it. The browser then reconnects by itself, and stops for good if the answer is not a 200. `followDelivery` has no `onerror` yet: open a new `EventSource` after a pause when `readyState` is closed.
+
 **From item 9.** Approve sends the `content_version` of the campaign the dialog shows. A repeat answers 200, so a double click needs no special case. Approve can answer 409 `audience_empty` when everyone withdrew consent after the copy was saved. `POST /campaigns/{id}/cancel` exists and has no button yet; a repeat answers 200.
 
 **Done when.** Every failure path in the flow diagram has a visible, recoverable state, and `make test` includes the Vitest run.
@@ -707,6 +719,8 @@ Starts no later than the last morning, whatever state item 17 is in.
 - **`ai-sessions/`:** every Claude Code session exported, the Claude Design share link, and an index in order. Keys and personal data are removed. Other AI tools are named.
 - **Diagrams:** updated for four changes. There is no `approved` state. Content generation is a POST, not a GET. A rule that matches nobody keeps the campaign editable and does not cancel it. Editing the brief leads from `content_ready` back to `audience_ready`.
 - **Clean-clone check** with no `.env`: `docker compose up`, the whole flow, `make test`.
+
+**From item 12.** The tour should show the metrics and the health checks, which the case lists: the three `docker compose exec … wget` lines of `docs/API.md`, "Health and metrics for an operator", and `curl -i localhost:8080/api/health` before and after `docker compose stop db`. The diagrams need nothing from item 12.
 
 ## Suggested pace
 
@@ -754,6 +768,10 @@ Sessions add to this list. Item 18 copies it into the README.
 - A list of the people whose message failed, and a button to send to them again.
 - A throughput chart on the dashboard.
 - A hint on the dashboard when the worker is not running.
+- Something that scrapes the metrics. `/metrics` is served by the api and the worker, and Compose has no Prometheus or Grafana. A counter's series appears with its first event.
+- Compose healthchecks for the api and the worker. Their `/health` answers 503 without the database, and nothing restarts them on it.
+- Time to the first token of the copy as a metric. The LLM latency is the whole call.
+- Stored totals for the campaign list. It counts the messages of the newest 50 campaigns on every load: 3.7 ms for one campaign of 10,000 rows.
 - Testing the email layout in real mail clients. The provider is a mock, and the layout was checked in a browser at 320 and 600 wide.
 - A second model as a fallback when Claude declines a brief. A refusal is shown to the marketer and is not retried.
 - Recordings of a real refusal and a real 429 for the wire tests. Both bodies are written by hand in the API's shape.

@@ -85,8 +85,10 @@ func Finalize(ctx context.Context, db *pgxpool.Pool, m Message, a Action) (bool,
 // another attempt with the same Idempotency-Key can find that out, so the row is tried again
 // even when its attempts are used up.
 func Reap(ctx context.Context, db *pgxpool.Pool, stale time.Duration) (int64, error) {
+	// next_attempt_at stays: it was due when the row was claimed, so the row is due now, and
+	// ahead of the rows that became due after it.
 	tag, err := db.Exec(ctx, `
-		UPDATE messages SET status = 'retry', locked_at = NULL, next_attempt_at = now()
+		UPDATE messages SET status = 'retry', locked_at = NULL
 		WHERE status = 'sending' AND locked_at < now() - $1::interval`, stale)
 	return tag.RowsAffected(), err
 }

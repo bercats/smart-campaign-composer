@@ -460,4 +460,3 @@ The skeleton (item 1) predates this contract. Each difference is applied by the 
 | Events | `{status, counts}`; never closes | `{status, completed_at, delivery}`; closes after sending | 12 |
 | Health | `{status, llm, scenarios}`, always 200 | 503 without the database | 12 |
 | Schema | | `completed_at`; `last_error` holds a failure reason code for failed rows | 11 |
-| `web/src/api.ts` | Types follow the Go structs | Types written from this file | 14 |

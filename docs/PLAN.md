@@ -32,7 +32,7 @@ Due on the night of Fri 4 Dec 2026 (case shared 27 Nov, 7 days). That is the off
 | 11 | Worker | yes | L | todo |
 | 12 | Dashboard stream, metrics, health | no | S | todo |
 | 13 | Design handoff review | no | S | done |
-| 14 | Frontend: foundation, brief, audience | no | M | todo |
+| 14 | Frontend: foundation, brief, audience | no | M | done |
 | 15 | Frontend: content screen and email layout | no | L | todo |
 | 16 | Frontend: approval, dashboard, states | no | M | todo |
 | | **Cut line: core complete** | | | |
@@ -45,7 +45,7 @@ Due on the night of Fri 4 Dec 2026 (case shared 27 Nov, 7 days). That is the off
 - **Design track:** item 3, then the Claude Design session, then item 13, then items 14 to 16.
 - **Item 3 has no code dependency.** It can run in parallel with items 1 and 2 so the Design session starts sooner.
 - **A frontend item needs two things:** item 13 passed, and the endpoints it calls serving the shapes in `docs/API.md`. The logic behind them does not have to be final, because the demo fake (item 6) can produce every state.
-- **Until item 14,** every backend item keeps the skeleton's bare page able to complete the flow.
+- **Until item 14,** every backend item keeps the skeleton's bare page able to complete the flow. From item 14 on that is `web/src/BareSteps.vue`, until items 15 and 16 replace it.
 - **Fallback:** if item 13 has not passed by the evening of Wed 2 Dec, ship the bare page with minimal hand styling and say so in the README.
 
 ## Session protocol
@@ -611,6 +611,20 @@ Port notes:
 
 **Done when.** These screens match the handoff apart from item 13's cuts, and every state can be reached with the demo-fake scenarios.
 
+**Outcome** (Wed 2 Dec). Built as listed, in `web/src`. The evidence is in `DECISIONS.md` entry 21. What items 15 and 16 need to know:
+
+- **The bare steps live on in `web/src/BareSteps.vue`,** inside the new shell: the messages as three plain texts, "Approve and send", and a table of waiting and sent. Item 15 replaces its messages and item 16 the rest. Until then it is what completes the flow, so an item that changes a shape it reads keeps it working. It reads a delivery event in the contract's shape and in the skeleton's, so item 12 does not break it.
+- **Parts to reuse.** `AppIcon` (the handoff's icons as shapes), `StatusLabel`, `DropMenu`, `ConfirmDialog` (a native `<dialog>`). In `base.css`: the buttons, the card, the notices, the message card of S1 and S2, the skeleton and the motion classes. `steps.ts` holds the status-to-step rule, and `format.ts` the numbers, the word for people and the ages.
+- **No router.** The two routes are still read from `location.pathname`, and a link is a page load. Home leaves the new campaign's id in `sessionStorage` under `derive`. The campaign page finds the audience when it sees its own id there, once. A draft opened any other way starts nothing (A8).
+- **The tab's own generation.** `CampaignPage` holds `writing`, this tab asked for the messages, and `streaming`, its stream is open. The content screen sets `streaming` through `v-model:streaming`. "Edit brief" is disabled on it and on `generating` (cut 7).
+- **`tokens.css` is the handoff's file, byte for byte:** `diff design/tokens.css web/src/tokens.css` prints nothing. The values the frames use without a token are in `base.css`: `--warning-line`, `--danger-line`, `--accent-line`, `--shimmer`, `--radius-item` (6px) and `--radius-bar` (3px, for item 16).
+- **Three things are not the frames'.**
+  - The brief in a list row has a flex basis of 200px, where H1 has 280px. With 280 the row is 46px wider than Home's own column, so the frame itself wraps the age and the arrow under the status label at 1280. With 200 the row is one line at 1280.
+  - Hover styles, which the handoff does not draw. A secondary button, a chip and a menu item take `--bg`, the primary button `--ink-2`, a quiet one `--accent-tint`, the danger button a darker red. A press moves a button down 1px.
+  - A rule with no conditions shows A4's headline, then "No one fits "…"." and the hint line of A6.
+- **Wording added for one person and for several parts:** "1 person matches", "1 person matches, but has not opted in to SMS or email.", and "These parts of your brief couldn't be turned into a rule, so the audience is wider than they describe."
+- **How each state was reached,** on a stack with the demo fake. With the scenarios and by hand: H1, H2, H8, A1 to A4, A8 to A12, S1, S4, and A10 with a generation started by curl. The fake cannot produce the rest, so the page's `fetch` was answered from the browser console with the contract's shapes: A5, A6, A7, a rule with no conditions, H3 to H7, the facts of a sending and a completed row, S2 and the "changed in another tab" notice.
+
 ### 15. Frontend: content screen and email layout
 
 **Build.**
@@ -701,6 +715,8 @@ Sessions add to this list. Item 18 copies it into the README.
 - More than one email layout, and MJML.
 - Campaign names. The brief is the title.
 - Search, filters and paging in the campaign list. It shows the newest 50.
+- Arrow keys inside the two menus. Tab reaches their items, and Escape closes them.
+- A client-side router. A link between Home and a campaign is a page load.
 - Editing the audience's conditions directly. The brief is the only input.
 - Regenerating one channel alone, and a history of earlier versions.
 - A "preview as" switch between sample people.

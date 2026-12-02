@@ -9,6 +9,8 @@ Take-home case. A marketer's brief becomes an audience and SMS and email copy th
 
 **Status.** The flow runs end to end. The audience is real (item 5) and its rule comes from Claude, or from the demo fake when no key is set (item 6). The copy comes from the same model layer: streamed, validated against the limits, saved, and editable (item 7). The model and effort of both calls come from the eval in `docs/evals.md` (item 8). Approval is idempotent and queues the rule's audience, with `skipped` rows where consent is missing, and a campaign can be cancelled before it (item 9). The mock provider keeps a ledger and can fail in six ways, by rates from env that are all 0 until the worker can survive them (item 10). The email layout is a placeholder until item 15, and the worker is the skeleton's until item 11. The status of every item is in `docs/PLAN.md`. The commands and paths below are the target. If one does not exist yet, the current work item creates it. If one stops being true, fix this file in the same change.
 
+**Frontend.** Home and the Audience step are the handoff's design, inside the campaign shell (item 14). The messages, the approval and the delivery are still the skeleton's bare steps, in `web/src/BareSteps.vue`, until items 15 and 16.
+
 ## Commands
 
 ```
@@ -97,5 +99,5 @@ The Ponytail plugin is declared in `.claude/settings.json`. Its rules are active
 
 - One work item from `docs/PLAN.md` per session. Read the item and restate its scope before writing code.
 - Items marked TDD follow the protocol in `docs/PLAN.md`: stubs, spec tests from the `spec-writer` subagent, which has seen no implementation, red, lock, green.
-- Until item 14, keep the bare page able to complete the whole flow.
+- Until items 15 and 16 replace it, keep `web/src/BareSteps.vue` able to complete the whole flow.
 - End of session: `/ponytail-review` has run, `make test` is green, the item's status is updated, `DECISIONS.md` reflects any decision made or changed with concrete evidence (test file paths, red and green commit hashes, numbers from runs), and the session is exported to `ai-sessions/`.

@@ -452,12 +452,9 @@ The skeleton (item 1) predates this contract. Each difference is applied by the 
 
 | Area | Skeleton today | Contract | Applied by |
 |---|---|---|---|
-| Campaign | `id`, `brief`, `status`, `generating`, `rule`, `audience`, `content`, `content_version`, `lengths`, `created_at`, `approved_at` | `completed_at` | 11 |
-| | | `delivery` | 12 |
+| Campaign | `id`, `brief`, `status`, `generating`, `rule`, `audience`, `content`, `content_version`, `lengths`, `created_at`, `approved_at`, `completed_at` | `delivery` | 12 |
 | List | Summaries, newest 50, without `delivery` | The delivery totals | 12 |
 | Email preview | A placeholder layout | The layout of the design handoff | 15 |
-| Sending | The worker renders each message for its recipient and sends the email as that HTML. It does not assert the length again | A message that is too long for its recipient fails as `too_long` | 11 |
 | Events | `{status, counts}`; never closes | `{status, completed_at, delivery}`; closes after sending | 12 |
 | Health | `{status, llm, scenarios}`, always 200 | 503 without the database | 12 |
-| Schema | | `completed_at`; `last_error` holds a failure reason code for failed rows | 11 |
 | `web/src/api.ts` | Types follow the Go structs | Types written from this file | 14 |

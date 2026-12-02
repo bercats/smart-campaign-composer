@@ -75,31 +75,33 @@ type Config struct {
 }
 
 // FromEnv reads the Config from MOCK_SEED, MOCK_THROTTLE_RATE, MOCK_ERROR_BEFORE_RATE,
-// MOCK_ERROR_AFTER_RATE, MOCK_DROP_RATE, MOCK_SLOW_RATE, MOCK_LATENCY (a Go duration, 2s when
-// empty) and MOCK_INVALID_RATE. An empty rate is 0. A value that does not parse, a rate
-// outside 0 to 1 and failure rates that add up to more than 1 are errors.
+// MOCK_ERROR_AFTER_RATE, MOCK_DROP_RATE, MOCK_SLOW_RATE, MOCK_LATENCY (a Go duration) and
+// MOCK_INVALID_RATE. An empty variable means its default, and the defaults are the realistic
+// mix of .env.example: about one request in ten fails, one in twenty is slow by 2s, and one
+// recipient in a hundred is refused. A rate of 0 switches that failure off. A value that does
+// not parse, a rate outside 0 to 1 and failure rates that add up to more than 1 are errors.
 func FromEnv(getenv func(string) string) (Config, error) {
 	var errs []error
-	rate := func(name string) float64 {
-		v, err := strconv.ParseFloat(cmp.Or(getenv(name), "0"), 64)
+	rate := func(name, byDefault string) float64 {
+		v, err := strconv.ParseFloat(cmp.Or(getenv(name), byDefault), 64)
 		if err != nil || !(v >= 0 && v <= 1) { // written so that NaN, which parses, is refused too
 			errs = append(errs, fmt.Errorf("%s is %q: it must be a number from 0 to 1", name, getenv(name)))
 		}
 		return v
 	}
 	c := Config{
-		Throttle:    rate("MOCK_THROTTLE_RATE"),
-		ErrorBefore: rate("MOCK_ERROR_BEFORE_RATE"),
-		ErrorAfter:  rate("MOCK_ERROR_AFTER_RATE"),
-		Drop:        rate("MOCK_DROP_RATE"),
-		Slow:        rate("MOCK_SLOW_RATE"),
-		Invalid:     rate("MOCK_INVALID_RATE"),
+		Throttle:    rate("MOCK_THROTTLE_RATE", "0.05"),
+		ErrorBefore: rate("MOCK_ERROR_BEFORE_RATE", "0.03"),
+		ErrorAfter:  rate("MOCK_ERROR_AFTER_RATE", "0.01"),
+		Drop:        rate("MOCK_DROP_RATE", "0.01"),
+		Slow:        rate("MOCK_SLOW_RATE", "0.05"),
+		Invalid:     rate("MOCK_INVALID_RATE", "0.01"),
 	}
 	if sum := c.Throttle + c.ErrorBefore + c.ErrorAfter + c.Drop + c.Slow; sum > 1 {
 		errs = append(errs, fmt.Errorf("the failure rates add up to %g: at most 1", sum))
 	}
 	var err error
-	if c.Seed, err = strconv.ParseInt(cmp.Or(getenv("MOCK_SEED"), "0"), 10, 64); err != nil {
+	if c.Seed, err = strconv.ParseInt(cmp.Or(getenv("MOCK_SEED"), "1"), 10, 64); err != nil {
 		errs = append(errs, fmt.Errorf("MOCK_SEED is %q: it must be a whole number", getenv("MOCK_SEED")))
 	}
 	if c.Latency, err = time.ParseDuration(cmp.Or(getenv("MOCK_LATENCY"), "2s")); err != nil || c.Latency < 0 {

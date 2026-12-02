@@ -382,8 +382,16 @@ func TestFromEnv(t *testing.T) {
 		return func(name string) string { return vars[name] }
 	}
 
-	if got, err := FromEnv(env(nil)); err != nil || got != (Config{Latency: 2 * time.Second}) {
-		t.Errorf("empty environment: got %+v, %v, want no failures and a latency of 2s", got, err)
+	mix := Config{Seed: 1, Throttle: 0.05, ErrorBefore: 0.03, ErrorAfter: 0.01, Drop: 0.01, Slow: 0.05, Latency: 2 * time.Second, Invalid: 0.01}
+	if got, err := FromEnv(env(nil)); err != nil || got != mix {
+		t.Errorf("empty environment: got %+v, %v, want the default mix %+v", got, err, mix)
+	}
+	off := map[string]string{
+		"MOCK_THROTTLE_RATE": "0", "MOCK_ERROR_BEFORE_RATE": "0", "MOCK_ERROR_AFTER_RATE": "0",
+		"MOCK_DROP_RATE": "0", "MOCK_SLOW_RATE": "0", "MOCK_INVALID_RATE": "0",
+	}
+	if got, err := FromEnv(env(off)); err != nil || got != (Config{Seed: 1, Latency: 2 * time.Second}) {
+		t.Errorf("every rate set to 0: got %+v, %v, want no failures", got, err)
 	}
 
 	got, err := FromEnv(env(map[string]string{

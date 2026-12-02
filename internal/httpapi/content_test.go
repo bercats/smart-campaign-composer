@@ -728,6 +728,11 @@ func TestEmailPreview(t *testing.T) {
 	if strings.Contains(html, "<script") || strings.Contains(html, "{{first_name}}") || header.Get("Content-Security-Policy") == "" {
 		t.Errorf("the preview runs a script, kept the variable, or has no policy:\n%s", html)
 	}
+	// Byte for byte the worker's email to that person: the two functions the sender calls.
+	sent, _ := content.Email(content.Render("{{first_name}} için <b>%30</b>", "Ayşe"), content.Render("Merhaba {{first_name}},\n\n<script>alert(1)</script>", "Ayşe"))
+	if html != "text/html; charset=utf-8\n"+sent {
+		t.Errorf("the preview is not the email the worker sends:\n%s\nwant:\n%s", html, sent)
+	}
 
 	// With nobody in the sample the variable is shown as written.
 	if _, err := pool.Exec(context.Background(), `UPDATE users SET city = 'Bursa'`); err != nil {

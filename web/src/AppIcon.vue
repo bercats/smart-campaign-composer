@@ -21,6 +21,7 @@ const shapes = {
     ['path', { d: 'M12 7v5l3 2' }],
   ],
   plane: [['path', { d: 'M21 3L10.5 13.5M21 3l-6.5 18-4-7.5L3 9.5z' }]],
+  hourglass: [['path', { d: 'M7 4h10M7 20h10M8 4v3.5c0 2 4 3 4 4.5s-4 2.5-4 4.5V20M16 4v3.5c0 2-4 3-4 4.5s4 2.5 4 4.5V20' }]],
   check: [['path', { d: 'M5 12.5l4.5 4.5L19 7.5' }]],
   stopped: [
     ['circle', { cx: 12, cy: 12, r: 9 }],

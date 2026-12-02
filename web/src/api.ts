@@ -190,12 +190,29 @@ export async function* ndjson<T>(body: ReadableStream<Uint8Array>): AsyncGenerat
 // Live delivery snapshots, one at once and then one a second while the campaign is sending.
 // The server ends the stream after a snapshot whose status is not `sending`; closing here too
 // keeps the browser from reconnecting to it. Returns the function that stops following.
-export function followDelivery(id: string, onSnapshot: (snapshot: Snapshot) => void): () => void {
-  const source = new EventSource(`/api/campaigns/${id}/events`)
-  source.onmessage = (e) => {
-    const snapshot: Snapshot = JSON.parse(e.data)
-    onSnapshot(snapshot)
-    if (snapshot.status !== 'sending') source.close()
+// `onDrop` says the stream is away; the next snapshot says it is back. Snapshots are stateless,
+// so a new stream needs no replay.
+export function followDelivery(id: string, onSnapshot: (snapshot: Snapshot) => void, onDrop: () => void): () => void {
+  let source: EventSource
+  let again: ReturnType<typeof setTimeout> | undefined
+  const connect = () => {
+    source = new EventSource(`/api/campaigns/${id}/events`)
+    source.onmessage = (e) => {
+      const snapshot: Snapshot = JSON.parse(e.data)
+      onSnapshot(snapshot)
+      if (snapshot.status !== 'sending') source.close()
+    }
+    source.onerror = () => {
+      onDrop()
+      // After a dropped connection the browser reconnects by itself. After an answer that is
+      // not a 200, nginx's 502 while the api restarts, it gives up for good: open a new one,
+      // after the pause a browser takes before its own reconnect.
+      if (source.readyState === EventSource.CLOSED) again = setTimeout(connect, 3000)
+    }
   }
-  return () => source.close()
+  connect()
+  return () => {
+    clearTimeout(again)
+    source.close()
+  }
 }

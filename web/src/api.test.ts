@@ -1,5 +1,50 @@
 import { expect, test, vi } from 'vitest'
-import { ApiError, cancelCampaign, generateContent, ndjson } from './api'
+import { ApiError, cancelCampaign, followDelivery, generateContent, ndjson } from './api'
+
+test('a delivery stream the browser gave up on is opened again, and a completed campaign ends it', () => {
+  const opened: FakeSource[] = []
+  class FakeSource {
+    static CLOSED = 2
+    readyState = 1
+    onmessage = (_: { data: string }) => {}
+    onerror = () => {}
+    url: string
+    constructor(url: string) {
+      this.url = url
+      opened.push(this)
+    }
+    close() {
+      this.readyState = FakeSource.CLOSED
+    }
+  }
+  vi.stubGlobal('EventSource', FakeSource)
+  vi.useFakeTimers()
+  const seen: string[] = []
+  const stop = followDelivery('7', (snapshot) => seen.push(snapshot.status), () => seen.push('dropped'))
+
+  opened[0].onmessage({ data: '{"status":"sending","completed_at":null,"delivery":null}' })
+  opened[0].readyState = 0 // a dropped connection: the browser is reconnecting by itself
+  opened[0].onerror()
+  vi.advanceTimersByTime(10_000)
+  expect(opened).toHaveLength(1)
+
+  opened[0].readyState = FakeSource.CLOSED // a 502 from nginx: the browser gave up
+  opened[0].onerror()
+  vi.advanceTimersByTime(3000)
+  expect(opened.map((source) => source.url)).toEqual(['/api/campaigns/7/events', '/api/campaigns/7/events'])
+
+  opened[1].onmessage({ data: '{"status":"completed","completed_at":"2026-12-02T14:02:20Z","delivery":null}' })
+  expect(opened[1].readyState).toBe(FakeSource.CLOSED) // or the browser would reconnect to a stream the server ended
+  expect(seen).toEqual(['sending', 'dropped', 'dropped', 'completed'])
+
+  // Stopping also calls off a reconnect that is waiting.
+  opened[1].onerror()
+  stop()
+  vi.advanceTimersByTime(10_000)
+  expect(opened).toHaveLength(2)
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 test('a failed call is an ApiError with the envelope, or without one when the answer is not the api’s', async () => {
   const answers = [

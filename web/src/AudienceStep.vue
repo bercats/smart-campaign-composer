@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
+import NotApplied from './NotApplied.vue'
 import type { ApiError, Campaign } from './api'
 import { duration, num } from './format'
 
@@ -175,15 +176,8 @@ watch(
         </div>
       </section>
 
-      <!-- A3. The sentence is about parts the audience leaves out, so not for a rule without conditions. -->
-      <div v-if="rule.unmapped.length && rule.conditions.length" class="notice warning" role="note">
-        <AppIcon name="alert" :size="18" />
-        <span>
-          <strong>Not applied: {{ quoted }}.</strong>
-          {{ rule.unmapped.length === 1 ? 'This part of your brief' : 'These parts of your brief' }} couldn't be turned into a rule, so the
-          audience is wider than {{ rule.unmapped.length === 1 ? 'it describes' : 'they describe' }}.
-        </span>
-      </div>
+      <!-- A3 -->
+      <NotApplied v-if="rule.unmapped.length && rule.conditions.length" :parts="rule.unmapped" />
 
       <template v-if="!readOnly">
         <!-- A10 -->

@@ -16,6 +16,21 @@ export function duration(token: string): number {
   return parseFloat(value) * (value.endsWith('ms') ? 1 : 1000)
 }
 
+// A length of time in words: "9 seconds", "1 minute 12 seconds". Never less than a second.
+export function lasting(seconds: number): string {
+  const whole = Math.max(1, Math.round(seconds))
+  const unit = (n: number, word: string) => `${num(n)} ${word}${n === 1 ? '' : 's'}`
+  const minutes = Math.floor(whole / 60)
+  return [minutes && unit(minutes, 'minute'), (whole % 60 || !minutes) && unit(whole % 60, 'second')].filter(Boolean).join(' ')
+}
+
+// When something happened, on the browser's clock: "14:02" today, "30 Nov, 14:02" on another day.
+export function clock(iso: string, now = new Date()): string {
+  const at = new Date(iso)
+  const time = at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  return at.toDateString() === now.toDateString() ? time : `${at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}, ${time}`
+}
+
 const ago = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
 
 // A campaign's age in the list: "2 minutes ago", "1 hour ago", "yesterday", "2 days ago".

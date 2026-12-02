@@ -327,11 +327,56 @@ strong {
   }
 }
 
+/* Delivery: the retrying segment, the hourglass of "Finishing up", the icon of the retry line. */
+.pulse {
+  animation: pulse var(--dur-pulse) var(--ease-in-out) infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.flip {
+  animation: flip var(--dur-flight) var(--ease-in-out) infinite;
+}
+
+@keyframes flip {
+  0%,
+  55% {
+    transform: rotate(0);
+  }
+  100% {
+    transform: rotate(180deg);
+  }
+}
+
+.turn {
+  animation: spin var(--dur-flight) var(--ease-linear) infinite;
+}
+
+/* A tick that draws itself once: a counter that fits, a campaign that completed. */
+.draw path {
+  stroke-dasharray: 20;
+  animation: draw var(--dur-slow) var(--ease-out) var(--dur-base) backwards;
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 20;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sk,
   .spin,
   .fly,
-  .rise {
+  .rise,
+  .pulse,
+  .flip,
+  .turn,
+  .draw path {
     animation: none;
   }
 }

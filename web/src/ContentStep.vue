@@ -30,7 +30,9 @@ const still = matchMedia('(prefers-reduced-motion: reduce)').matches
 
 const id = String(campaign.value.id)
 const saved = computed(() => campaign.value.content)
-const readOnly = computed(() => campaign.value.status === 'cancelled')
+// After approval this is "What was sent" on the Delivery step (D6): the two previews and nothing else.
+const sent = computed(() => campaign.value.status === 'sending' || campaign.value.status === 'completed')
+const readOnly = computed(() => campaign.value.status === 'cancelled' || sent.value)
 const elsewhere = computed(() => campaign.value.generating && !streaming.value) // another tab is writing
 const person = computed(() => campaign.value.audience?.sample[0]?.first_name) // whom the previews are for
 
@@ -427,13 +429,13 @@ onBeforeUnmount(() => {
           </div>
           <div class="below" aria-hidden="true"></div>
         </div>
-        <CharCounter label="SMS" :length="lengths?.sms" :waiting="waiting" :problems="problemsOf('sms')" />
+        <CharCounter v-if="!sent" label="SMS" :length="lengths?.sms" :waiting="waiting" :problems="problemsOf('sms')" />
       </section>
 
       <section class="email" :aria-label="view === 'editing' ? 'Email' : 'Email preview'">
         <div class="top">
           <h2><AppIcon name="email" :size="18" /> Email</h2>
-          <div v-if="view !== 'editing'" class="switch" role="group" aria-label="Preview width">
+          <div v-if="view !== 'editing' && !sent" class="switch" role="group" aria-label="Preview width">
             <button v-for="narrow in [true, false]" :key="String(narrow)" type="button" :aria-pressed="phone === narrow" @click="phone = narrow">
               <AppIcon v-if="phone === narrow" name="check" :size="14" :weight="2.5" />
               {{ narrow ? 'Phone' : 'Desktop' }}
@@ -519,12 +521,12 @@ onBeforeUnmount(() => {
         <p v-for="problem in view === 'failed' ? problemsOf('email_body') : []" :key="problem.message" class="problem" role="alert">
           <AppIcon name="alert" /> <span>{{ problem.message }}</span>
         </p>
-        <CharCounter label="Subject" :length="lengths?.email_subject" :waiting="waiting" :problems="problemsOf('email_subject')" />
+        <CharCounter v-if="!sent" label="Subject" :length="lengths?.email_subject" :waiting="waiting" :problems="problemsOf('email_subject')" />
       </section>
     </div>
 
     <template v-if="view !== 'writing'">
-      <p class="how"><AppIcon name="info" /> Counted with the longest first name in your audience, so it fits everyone.</p>
+      <p v-if="!sent" class="how"><AppIcon name="info" /> Counted with the longest first name in your audience, so it fits everyone.</p>
 
       <!-- M14 -->
       <div v-if="stale" class="banner warning rise" role="status">
@@ -857,7 +859,8 @@ textarea.bubble {
   position: absolute;
   inset: auto 0 0;
   height: 36px;
-  background: linear-gradient(to bottom, transparent, var(--bg));
+  /* The phone fades into what it stands on: the page, or the white card of "What was sent". */
+  background: linear-gradient(to bottom, transparent, var(--under, var(--bg)));
 }
 
 .email {

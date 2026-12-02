@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
+import ApproveDialog from './ApproveDialog.vue'
 import AudienceStep from './AudienceStep.vue'
-import BareSteps from './BareSteps.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 import ContentStep from './ContentStep.vue'
+import DeliveryStep from './DeliveryStep.vue'
 import DropMenu from './DropMenu.vue'
 import StatusLabel from './StatusLabel.vue'
 import { ApiError, type Campaign, cancelCampaign, deriveAudience, getCampaign } from './api'
@@ -24,11 +25,10 @@ const editing = ref(false) // the brief is open in the strip
 const draft = ref('') // the brief in the editor
 const expanded = ref(false) // the brief is shown whole
 const cut = ref(false) // two lines do not hold the brief
-const asking = ref<'cancel' | 'brief'>() // the open dialog
+const asking = ref<'cancel' | 'brief' | 'approve'>() // the open dialog
 const cancelling = ref(false)
 const writing = ref(false) // this tab asked for the messages
 const streaming = ref(false) // and its generation is running
-const reviewing = ref(false) // "Review and send" was pressed; until item 16 that shows the bare approval
 const briefText = ref<HTMLElement>()
 
 const status = computed(() => campaign.value?.status)
@@ -90,7 +90,7 @@ async function derive(brief?: string) {
   editing.value = false
   try {
     campaign.value = await deriveAudience(props.id, brief)
-    writing.value = reviewing.value = false // the messages, if there were any, are discarded with the old audience
+    writing.value = false // the messages, if there were any, are discarded with the old audience
     expanded.value = false // the new brief is measured again from two lines
   } catch (e) {
     if (e instanceof ApiError && e.campaign) adopt(e.campaign)
@@ -183,7 +183,8 @@ onBeforeUnmount(() => {
 
   <!-- The context strip: the brief, and who the campaign goes to once that is known. -->
   <section v-if="campaign" class="strip" aria-label="Brief">
-    <form v-if="editing" class="column editor" @submit.prevent="derive(draft)">
+    <!-- Only while the brief can still change: an approval with the editor open must not leave it on a sending campaign. -->
+    <form v-if="editing && open" class="column editor" @submit.prevent="derive(draft)">
       <label for="brief-edit" class="overline">Brief</label>
       <textarea
         id="brief-edit"
@@ -297,13 +298,21 @@ onBeforeUnmount(() => {
         @adopt="adopt"
         @stop="writing = false"
         @edit-brief="edit"
-        @review="reviewing = true"
+        @review="asking = 'approve'"
       />
-      <!-- Until item 16: the skeleton's approval, under the messages, and its delivery. -->
-      <BareSteps v-if="step === 3 || (step === 2 && reviewing && status === 'content_ready' && !streaming)" v-model="campaign" />
+      <DeliveryStep v-else v-model="campaign" />
     </template>
   </main>
 
+  <!-- Over the Messages step, which stays visible behind it. Approved, the page becomes Delivery.
+       The dialog hands a campaign over only when it is not the one it opened on, so the notice
+       always shows: the page may hold that campaign already, from following another tab's rewrite. -->
+  <ApproveDialog
+    v-if="asking === 'approve' && campaign"
+    v-model="campaign"
+    @adopt="(current) => ((campaign = current), (changed = true))"
+    @close="asking = undefined"
+  />
   <ConfirmDialog
     v-if="asking === 'cancel'"
     title="Cancel this campaign?"

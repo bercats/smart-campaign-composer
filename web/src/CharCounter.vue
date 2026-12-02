@@ -89,24 +89,12 @@ const over = computed(() => !!props.length && props.length.length > props.length
   color: var(--success);
 }
 
-.draw :deep(path) {
-  stroke-dasharray: 20;
-  animation: draw var(--dur-slow) var(--ease-out) var(--dur-base) backwards;
-}
-
-@keyframes draw {
-  from {
-    stroke-dashoffset: 20;
-  }
-}
-
 .problem {
   flex: 1 1 100%;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .counted,
-  .draw :deep(path) {
+  .counted {
     animation: none;
   }
 }

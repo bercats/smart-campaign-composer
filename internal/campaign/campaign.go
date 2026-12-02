@@ -1,4 +1,6 @@
-// Package campaign owns the campaigns and messages tables and every campaign status change.
+// Package campaign owns the campaigns table and every campaign status change. It inserts a
+// campaign's messages at approval and reads them; from then on the worker, internal/sender,
+// is what changes them.
 package campaign
 
 import (
@@ -317,6 +319,19 @@ func Counts(ctx context.Context, db *pgxpool.Pool, id int64) (map[string]map[str
 		return nil
 	})
 	return counts, err
+}
+
+// Complete moves every sending campaign that has no open message left (pending, sending or
+// retry) to completed and sets completed_at, with one conditional UPDATE. The worker calls it
+// about once a second. It is not part of ending a message: two attempts that end the last two
+// messages at the same moment do not see each other's write, and neither would complete the
+// campaign.
+func Complete(ctx context.Context, db *pgxpool.Pool) error {
+	_, err := db.Exec(ctx, `
+		UPDATE campaigns c SET status = 'completed', completed_at = now(), updated_at = now()
+		WHERE c.status = 'sending'
+		  AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.campaign_id = c.id AND m.status IN ('pending', 'sending', 'retry'))`)
+	return err
 }
 
 // execer is what a pool and a transaction share.

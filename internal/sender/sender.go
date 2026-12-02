@@ -18,140 +18,25 @@
 package sender
 
 import (
+	"bytes"
+	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
+	"log/slog"
+	"math/rand/v2"
+	"net/http"
+	"strconv"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/time/rate"
+
+	"github.com/bercats/smart-campaign-composer/internal/campaign"
+	"github.com/bercats/smart-campaign-composer/internal/content"
 )
-
-// ErrNotImplemented is what a stub returns until the worker is built.
-var ErrNotImplemented = errors.New("not implemented")
-
-// The statuses an Action gives a row.
-const (
-	Sent    = "sent"
-	Retry   = "retry"
-	Failed  = "failed"
-	Skipped = "skipped"
-)
-
-// Why a message failed: the failure reason codes of docs/API.md, stored in last_error.
-const (
-	Rejected = "rejected" // the provider refused it
-	GaveUp   = "gave_up"  // every attempt failed
-	TooLong  = "too_long" // the text is over the limit for this recipient
-)
-
-// Outcome is how one request to the provider ended.
-type Outcome struct {
-	// Status is the HTTP status of the answer. 0 means that no answer arrived: the request
-	// timed out, or the connection failed or was closed.
-	Status int
-	// RetryAfter is the answer's Retry-After header when it is a whole number of seconds, and
-	// 0 when there is none or it is anything else.
-	RetryAfter time.Duration
-}
-
-// Action is what becomes of a message after an attempt.
-type Action struct {
-	// Status is the row's new status: Sent, Retry, Failed or Skipped.
-	Status string
-	// Delay is how long a Retry waits before it can be claimed again. 0 with any other Status.
-	Delay time.Duration
-	// Reason is why a Failed message failed: Rejected, GaveUp or TooLong. "" with any other
-	// Status.
-	Reason string
-}
-
-// Policy is the retry policy: how many attempts a message gets, and how long it waits between
-// them.
-type Policy struct {
-	MaxAttempts int           // the attempts a message gets, the first one included
-	Base        time.Duration // the ceiling of the wait after the first attempt; it doubles with each attempt
-	Cap         time.Duration // no wait is longer than this, a Retry-After included
-}
-
-// DefaultPolicy is what the worker runs with.
-var DefaultPolicy = Policy{MaxAttempts: 5, Base: time.Second, Cap: time.Minute}
-
-// Next decides what becomes of a message whose attempt ended as o. attempt is the number of
-// that attempt, counted from 1: the row's attempts after the claim. random returns a number
-// from 0 up to but not including 1. Next does no I/O and reads no clock, and random is its
-// only source of chance.
-//
-// A 2xx status is Sent, on any attempt.
-//
-// 429, a 5xx status and no answer (Status 0) can be tried again. When attempt is MaxAttempts
-// or above, the message is Failed with GaveUp. Below it, the message is a Retry with this
-// Delay:
-//
-//   - After a 429 with a RetryAfter above 0: RetryAfter, or Cap when RetryAfter is longer.
-//   - Otherwise exponential backoff with full jitter: with ceiling = min(Cap, Base × 2^(attempt-1)),
-//     Delay is time.Duration(random() × float64(ceiling)). So it is at least 0 and below the
-//     ceiling. The ceiling never passes Cap and never overflows, however large attempt is.
-//
-// Every other status is Failed with Rejected, on any attempt, and is never tried again: a 4xx
-// other than 429, and a 1xx or 3xx, which no provider should answer with.
-//
-// An attempt above MaxAttempts happens: Reap gives a row back whatever its attempts.
-func (p Policy) Next(o Outcome, attempt int, random func() float64) Action {
-	return Action{}
-}
-
-// Message is one claimed row of the queue.
-type Message struct {
-	ID         int64
-	CampaignID int64
-	UserID     int64
-	Channel    string // sms or email
-	// Attempts is the row's attempts after the claim: 1 for a first attempt. It is the name
-	// of this claim. Finalize changes the row only while the row still carries it.
-	Attempts int
-}
-
-// Claim takes up to limit messages of one channel, sms or email, for sending and returns them.
-//
-// A row can be claimed when it is pending or retry and its next_attempt_at is not after the
-// database's now(). The rows due longest are taken first. One statement makes each of them
-// sending, sets its locked_at to now() and raises its attempts by one.
-//
-// No row is returned by two calls, however many run at once: a call passes over the rows
-// another is claiming and does not wait for them (SKIP LOCKED). Nothing to claim is an empty
-// result, not an error.
-func Claim(ctx context.Context, db *pgxpool.Pool, channel string, limit int) ([]Message, error) {
-	return nil, ErrNotImplemented
-}
-
-// Finalize ends the attempt that the claim of m started. It writes a to the row and reports
-// whether it did:
-//
-//   - Sent: the row is sent, with sent_at = now().
-//   - Retry: the row is retry, with next_attempt_at = now() + a.Delay.
-//   - Failed: the row is failed, with last_error = a.Reason.
-//   - Skipped: the row is skipped.
-//
-// now() is the database's. locked_at becomes null in each case, and attempts stays. Any other
-// Status is an error.
-//
-// The row is written only while it is sending and its attempts is m.Attempts. If it is not,
-// the claim is no longer the caller's: Reap took the row back, and another attempt may have
-// it or may have ended it. Finalize then changes nothing and returns false and no error.
-func Finalize(ctx context.Context, db *pgxpool.Pool, m Message, a Action) (bool, error) {
-	return false, ErrNotImplemented
-}
-
-// Reap takes back the claims of a worker that died or stalled. Every sending row whose
-// locked_at is more than stale before the database's now() becomes retry and due at once,
-// with locked_at null. Reap returns how many rows it took back.
-//
-// attempts stays, whatever it is. The next Claim raises it, so a Finalize of the lost claim
-// changes nothing. The request of the lost attempt may have reached the provider, and only
-// another attempt with the same Idempotency-Key can find that out, so the row is tried again
-// even when its attempts are used up.
-func Reap(ctx context.Context, db *pgxpool.Pool, stale time.Duration) (int64, error) {
-	return 0, ErrNotImplemented
-}
 
 // Config is what Run runs with. Only ProviderURL is required. A zero value in any other field
 // means its default.
@@ -202,5 +87,167 @@ type Config struct {
 // of the database or of the provider does not end Run: it is logged, and the row is retried or
 // reaped. Run returns an error at once, and sends nothing, when ProviderURL is empty.
 func Run(ctx context.Context, db *pgxpool.Pool, cfg Config) error {
-	return ErrNotImplemented
+	if cfg.ProviderURL == "" {
+		return errors.New("sender: the provider URL is empty")
+	}
+	if cfg.Policy == (Policy{}) {
+		cfg.Policy = DefaultPolicy
+	}
+	cfg.Rate = cmp.Or(cfg.Rate, 100)
+	cfg.Timeout = cmp.Or(cfg.Timeout, 5*time.Second)
+	cfg.Stale = cmp.Or(cfg.Stale, 30*time.Second)
+
+	// The default transport keeps two idle connections a host and closes the others, which at
+	// 200 requests a second is a new connection for nearly every request.
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.MaxIdleConnsPerHost = 100
+	w := worker{db: db, cfg: cfg, client: &http.Client{Timeout: cfg.Timeout, Transport: transport}}
+
+	var channels sync.WaitGroup
+	for _, channel := range []string{"sms", "email"} {
+		channels.Go(func() { w.channel(ctx, channel) })
+	}
+	second := time.NewTicker(time.Second)
+	defer second.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			channels.Wait()
+			return nil
+		case <-second.C:
+			if _, err := Reap(ctx, db, cfg.Stale); err != nil && ctx.Err() == nil {
+				slog.Error("reap", "err", err)
+			}
+			if err := campaign.Complete(ctx, db); err != nil && ctx.Err() == nil {
+				slog.Error("complete campaigns", "err", err)
+			}
+		}
+	}
+}
+
+type worker struct {
+	db     *pgxpool.Pool
+	cfg    Config
+	client *http.Client
+}
+
+// poll is how long a channel waits before it looks again when nothing was due.
+const poll = 100 * time.Millisecond
+
+// channel claims and sends the messages of one channel until ctx is cancelled, and returns
+// when every message it claimed is finalized.
+func (w *worker) channel(ctx context.Context, channel string) {
+	limiter := rate.NewLimiter(rate.Limit(w.cfg.Rate), burst)
+	// What is claimed is finished: nothing below stops at the cancel.
+	work := context.WithoutCancel(ctx)
+	// Half a second of sending in one claim. It is what a shutdown has to finish.
+	batch := max(1, int(w.cfg.Rate/2))
+
+	var attempts sync.WaitGroup
+	defer attempts.Wait()
+	for ctx.Err() == nil {
+		messages, err := Claim(work, w.db, channel, batch)
+		if err != nil {
+			slog.Error("claim", "channel", channel, "err", err)
+		}
+		if len(messages) == 0 {
+			select {
+			case <-ctx.Done():
+			case <-time.After(poll):
+			}
+			continue
+		}
+		for _, m := range messages {
+			body, action, err := w.prepare(work, m)
+			switch {
+			case err != nil:
+				// Like a request without an answer: tried again later, until the attempts are used up.
+				slog.Error("prepare", "message", m.ID, "err", err)
+				w.finalize(work, m, w.cfg.Policy.Next(Outcome{}, m.Attempts, rand.Float64))
+			case body == nil:
+				w.finalize(work, m, action)
+			default:
+				// The wait is here, in the one goroutine of the channel, and not in the attempt's
+				// own: after a stall only one token is waiting, so the requests cannot bunch.
+				limiter.Wait(work)
+				attempts.Go(func() {
+					w.finalize(work, m, w.cfg.Policy.Next(w.send(work, m, body), m.Attempts, rand.Float64))
+				})
+			}
+		}
+	}
+}
+
+// burst is the tokens a limiter keeps: one, so a channel that was idle cannot send two
+// requests at once.
+const burst = 1
+
+// prepare reads the recipient and the content as they are now and returns the body of the
+// request. A nil body means that nothing is sent, and the action is what the message ends as:
+// Skipped without consent, Failed with TooLong when the text is over its limit for this name.
+func (w *worker) prepare(ctx context.Context, m Message) (body []byte, _ Action, err error) {
+	var firstName, to string
+	var consent bool
+	var c content.Content
+	err = w.db.QueryRow(ctx, `
+		SELECT u.first_name,
+		       CASE m.channel WHEN 'sms' THEN u.phone ELSE u.email END,
+		       CASE m.channel WHEN 'sms' THEN u.sms_consent ELSE u.email_consent END,
+		       c.content
+		FROM messages m JOIN users u ON u.id = m.user_id JOIN campaigns c ON c.id = m.campaign_id
+		WHERE m.id = $1`, m.ID).Scan(&firstName, &to, &consent, &c)
+	if err != nil {
+		return nil, Action{}, err
+	}
+	if !consent {
+		return nil, Action{Status: Skipped}, nil
+	}
+	lengths := content.Measure(c, firstName)
+	length, payload := lengths.SMS, map[string]string{"to": to, "text": content.Render(c.SMS, firstName)}
+	if m.Channel == "email" {
+		subject := content.Render(c.EmailSubject, firstName)
+		html, err := content.Email(subject, content.Render(c.EmailBody, firstName))
+		if err != nil {
+			return nil, Action{}, err
+		}
+		length, payload = lengths.EmailSubject, map[string]string{"to": to, "subject": subject, "html": html}
+	}
+	if length.Length > length.Limit {
+		return nil, Action{Status: Failed, Reason: TooLong}, nil
+	}
+	body, err = json.Marshal(payload)
+	return body, Action{}, err
+}
+
+// send makes the one request of an attempt and returns how it ended.
+func (w *worker) send(ctx context.Context, m Message, body []byte) Outcome {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, w.cfg.ProviderURL+"/"+m.Channel, bytes.NewReader(body))
+	if err != nil {
+		slog.Error("send", "message", m.ID, "err", err)
+		return Outcome{}
+	}
+	// Without this the client sends a request that carries an idempotency key a second time by
+	// itself when a reused connection is dropped, and that request has not waited on the limiter.
+	req.GetBody = nil
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Idempotency-Key", strconv.FormatInt(m.ID, 10))
+	resp, err := w.client.Do(req)
+	if err != nil {
+		return Outcome{} // no answer: a timeout or a connection that failed or was closed
+	}
+	defer resp.Body.Close()
+	io.Copy(io.Discard, resp.Body) // read to the end, so the connection is used again
+	o := Outcome{Status: resp.StatusCode}
+	if seconds, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil {
+		o.RetryAfter = time.Duration(seconds) * time.Second
+	}
+	return o
+}
+
+// finalize writes the end of an attempt. A write that fails leaves the row sending, and Reap
+// takes it back: the next attempt carries the same key, so nothing is delivered twice.
+func (w *worker) finalize(ctx context.Context, m Message, a Action) {
+	if _, err := Finalize(ctx, w.db, m, a); err != nil {
+		slog.Error("finalize", "message", m.ID, "status", a.Status, "err", err)
+	}
 }

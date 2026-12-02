@@ -65,5 +65,7 @@ CREATE TABLE messages (
 );
 -- The worker claims from here: only rows still waiting, oldest due first.
 CREATE INDEX messages_claimable ON messages (channel, next_attempt_at) WHERE status IN ('pending', 'retry');
+-- The reaper looks for stale claims every second: only the rows an attempt has now.
+CREATE INDEX messages_sending ON messages (locked_at) WHERE status = 'sending';
 -- The dashboard counts by (campaign, channel, status).
 CREATE INDEX messages_dashboard ON messages (campaign_id, channel, status);

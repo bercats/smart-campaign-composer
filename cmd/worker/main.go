@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -14,7 +16,9 @@ import (
 )
 
 func main() {
-	ctx := context.Background()
+	// SIGTERM is what `docker compose stop` sends. Run then finishes what it has claimed.
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
 	db, err := pgxpool.New(ctx, os.Getenv("DATABASE_URL"))
 	if err != nil {
 		slog.Error("worker stopped", "err", err)
@@ -31,5 +35,9 @@ func main() {
 	}()
 
 	slog.Info("worker started", "provider", os.Getenv("PROVIDER_URL"))
-	sender.Run(ctx, db, os.Getenv("PROVIDER_URL"))
+	if err := sender.Run(ctx, db, sender.Config{ProviderURL: os.Getenv("PROVIDER_URL")}); err != nil {
+		slog.Error("worker stopped", "err", err)
+		os.Exit(1)
+	}
+	slog.Info("worker stopped")
 }

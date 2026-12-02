@@ -33,6 +33,7 @@ CREATE TABLE campaigns (
     -- The generation lease: while this is in the future, one content generation is running. Database clock.
     generating_until timestamptz,
     approved_at     timestamptz, -- when sending started; database clock
+    completed_at    timestamptz, -- when the worker found no open message left; database clock
     created_at      timestamptz NOT NULL DEFAULT now(),
     updated_at      timestamptz NOT NULL DEFAULT now(),
     -- Past draft a campaign has an audience, and past audience_ready it has content. Cancelled keeps whatever it had.
@@ -40,7 +41,10 @@ CREATE TABLE campaigns (
     CHECK (status IN ('draft', 'audience_ready', 'cancelled') OR content IS NOT NULL),
     CHECK ((content IS NULL) = (lengths IS NULL)),
     -- A campaign that is sending or completed was approved, and no other was.
-    CHECK ((approved_at IS NOT NULL) = (status IN ('sending', 'completed')))
+    CHECK ((approved_at IS NOT NULL) = (status IN ('sending', 'completed'))),
+    -- One direction only: the worker sets completed_at with the status, and the locked test of
+    -- approval after completion sets the status alone.
+    CHECK (completed_at IS NULL OR status = 'completed')
 );
 
 -- The send queue: one row per (campaign, user, channel) is both the job and its delivery status.

@@ -193,7 +193,7 @@ Present from approval on. The same object is the dashboard event.
 | `reason` | Meaning |
 |---|---|
 | `rejected` | The provider refused the recipient (a 4xx other than 429). |
-| `gave_up` | Every attempt failed. |
+| `gave_up` | Every attempt failed: the provider throttled it, answered with a server error or did not answer, five times. The message may still have reached the person, because the provider can deliver a message and lose its answer. |
 | `too_long` | The text exceeded the limit for this recipient when it was rendered at send. |
 
 The UI's words for the message statuses: `pending` and `sending` together are "Waiting", `retry` is "Retrying", `sent` is "Sent", `failed` is "Failed", `skipped` is "Skipped". Time left is computed in the page: for each channel, open messages (`pending + sending + retry`) divided by `rate_per_second`, and the larger of the two. A channel with a rate of 0 and open messages has no estimate, and then the page shows none: this is the first snapshot after approval, and the end, when only retries are waiting. The page says "Finishing up" while the status is `sending` and `pending` is 0 on both channels, and then it shows no time left and no speed line.

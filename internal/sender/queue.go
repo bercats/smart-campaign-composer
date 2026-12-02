@@ -32,11 +32,14 @@ type Message struct {
 func Claim(ctx context.Context, db *pgxpool.Pool, channel string, limit int) ([]Message, error) {
 	// The rows are picked in a CTE, which runs once: as a subquery the planner may run the
 	// SELECT again for each row, and then more than limit rows are locked and taken.
+	// The order is next_attempt_at alone, which the index messages_claimable gives. Approval
+	// makes a whole campaign due at one instant, and a second sort key would have every claim
+	// read and sort all of those rows to take a few.
 	rows, _ := db.Query(ctx, `
 		WITH due AS (
 			SELECT id FROM messages
 			WHERE channel = $1 AND status IN ('pending', 'retry') AND next_attempt_at <= now()
-			ORDER BY next_attempt_at, id
+			ORDER BY next_attempt_at
 			LIMIT $2
 			FOR UPDATE SKIP LOCKED
 		)

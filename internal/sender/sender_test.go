@@ -128,6 +128,31 @@ func TestATextTooLongForTheRecipientFails(t *testing.T) {
 	}
 }
 
+// A message the worker cannot prepare counts as an attempt without an answer. It ends when its
+// attempts are used up, and it does not hold up the messages behind it.
+func TestAMessageThatCannotBePreparedGivesUpAndBlocksNobody(t *testing.T) {
+	pool := db.Open(t)
+	provider := mockprovider.New(mockprovider.Config{})
+	server := httptest.NewServer(provider)
+	t.Cleanup(server.Close)
+
+	broken, fine := specCampaign(t, pool), specCampaign(t, pool)
+	specExec(t, pool, `UPDATE campaigns SET content = '[]' WHERE id = $1`, broken) // not the copy's shape
+	specExec(t, pool, `INSERT INTO messages (campaign_id, user_id, channel) VALUES ($1, 1, 'sms'), ($2, 4, 'sms')`, broken, fine)
+
+	w := specRun(t, pool, sender.Config{ProviderURL: server.URL, Policy: sender.Policy{MaxAttempts: 3, Base: 10 * time.Millisecond, Cap: 20 * time.Millisecond}})
+	drained(t, pool, w)
+	specStop(t, w)
+
+	got := specValue[string](t, pool, `SELECT string_agg(campaign_id || ' ' || status || ' ' || coalesce(last_error, '-') || ' ' || attempts, ', ' ORDER BY campaign_id) FROM messages`)
+	if want := fmt.Sprintf("%d failed gave_up 3, %d sent - 1", broken, fine); got != want {
+		t.Errorf("the messages ended as %q, want %q", got, want)
+	}
+	if requests := specRequests(provider); requests != 1 {
+		t.Errorf("the provider received %d requests, want 1: nothing is sent for a message that cannot be prepared", requests)
+	}
+}
+
 func TestTheRequestIsTheRenderedCopyUnderTheMessageID(t *testing.T) {
 	pool := db.Open(t)
 	type request struct {

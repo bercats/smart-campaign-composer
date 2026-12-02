@@ -692,6 +692,9 @@ Sessions add to this list. Item 18 copies it into the README.
 - Frequency capping across campaigns. "The same message" means one (campaign, user, channel).
 - GSM-7 and UCS-2 SMS segmenting. Limits are counted in Unicode code points.
 - More than one worker process. The rate limiter lives in the process.
+- Sharing the send rate between campaigns. Messages go out in the order they became due, so a campaign approved during another waits for it, and a retry waits behind the first attempts that were due before it.
+- A message that gave up may have been delivered. The provider can deliver a message and lose its answer on every attempt, and it offers no way to ask afterwards. Seen once in 8,002 messages under the default failure rates.
+- A provider that is down. A message uses its five attempts in about 8 seconds on average and 15 at most, so an outage longer than that fails the messages the worker takes during it, and nothing sends them again.
 - A provider without idempotency keys.
 - Rules with OR across different fields. `in` covers alternatives within one field.
 - Cancelling a campaign after sending has started.

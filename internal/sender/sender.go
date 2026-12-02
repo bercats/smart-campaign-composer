@@ -97,11 +97,7 @@ func Run(ctx context.Context, db *pgxpool.Pool, cfg Config) error {
 	cfg.Timeout = cmp.Or(cfg.Timeout, 5*time.Second)
 	cfg.Stale = cmp.Or(cfg.Stale, 30*time.Second)
 
-	// The default transport keeps two idle connections a host and closes the others, which at
-	// 200 requests a second is a new connection for nearly every request.
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.MaxIdleConnsPerHost = 100
-	w := worker{db: db, cfg: cfg, client: &http.Client{Timeout: cfg.Timeout, Transport: transport}}
+	w := worker{db: db, cfg: cfg, client: &http.Client{Timeout: cfg.Timeout}}
 
 	var channels sync.WaitGroup
 	for _, channel := range []string{"sms", "email"} {
@@ -147,13 +143,15 @@ func (w *worker) channel(ctx context.Context, channel string) {
 	defer attempts.Wait()
 	for ctx.Err() == nil {
 		messages, err := Claim(work, w.db, channel, batch)
+		wait := poll
 		if err != nil {
 			slog.Error("claim", "channel", channel, "err", err)
+			wait = time.Second // while the database is down, one line a second is enough
 		}
 		if len(messages) == 0 {
 			select {
 			case <-ctx.Done():
-			case <-time.After(poll):
+			case <-time.After(wait):
 			}
 			continue
 		}

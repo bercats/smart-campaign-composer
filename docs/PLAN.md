@@ -34,7 +34,7 @@ Due on the night of Fri 4 Dec 2026 (case shared 27 Nov, 7 days). That is the off
 | 13 | Design handoff review | no | S | done |
 | 14 | Frontend: foundation, brief, audience | no | M | done |
 | 15 | Frontend: content screen and email layout | no | L | done |
-| 16 | Frontend: approval, dashboard, states | no | M | todo |
+| 16 | Frontend: approval, dashboard, states | no | M | done |
 | | **Cut line: core complete** | | | |
 | 17 | Scheduled sending (optional) | no | S | todo |
 | 18 | Submission (mandatory) | no | M | todo |
@@ -700,6 +700,27 @@ Port notes:
 
 **Done when.** Every failure path in the flow diagram has a visible, recoverable state, and `make test` includes the Vitest run.
 
+**Outcome** (Wed 2 Dec). Built as listed: the dialog in `web/src/ApproveDialog.vue`, the screen in `web/src/DeliveryStep.vue`, its rules in `web/src/delivery.ts`. `BareSteps.vue` is gone. The evidence is in `DECISIONS.md` entry 21, "Port, part three". What items 17 and 18 need to know:
+
+- **The approval fills two slots of `ConfirmDialog`:** its body and the words of its button. Item 17's date field goes into the body in `ApproveDialog.vue`.
+- **The dialog approves the version it opened on.** It keeps `content_version` from that moment. The page can swap the messages behind it, because it follows another tab's rewrite, and then the server refuses and the page says the campaign changed.
+- **A busy dialog cannot be closed, and that takes two guards.** A browser lets a page refuse Escape once and closes the dialog on the second press. So a dialog that closed while busy opens again. Without that, the answer to the approval was dropped and the page stayed on "Awaiting approval" while the campaign was sending.
+- **D8, the delivery's loading state, is not built.** The campaign always arrives with its `delivery`, in the page load and in the approval's answer, so there is no moment when the page knows it is on Delivery and has no numbers. S4 is the loading state.
+- **The content stream stayed inline** in `ContentStep.generate`. Item 15 left the choice here. Pulling a reducer out would rewrite code that was checked frame by frame in the browser, to test what `reveal.test.ts` already holds. The logic that is new, and tested, is the delivery's: the phase, the time left, the parts of a bar, the failure lines, and the stream that opens again.
+- **Time left has one more condition than the contract had.** None is shown until each channel with open messages has sent a second's worth at its rate. `docs/API.md` says so now. The first real run opened with "about 5 minutes 24 seconds left" for a campaign that took 54 seconds: 4 messages sent at 13 a second, measured over a third of a second.
+- **Seven things are not the frames'.**
+  - `gave_up` reads "gave up after repeated tries; it may still have arrived": no number, and no claim that nothing arrived.
+  - The phone in "What was sent" fades into the card's white. D6 fades it into the page's grey, which shows as a band on the white card.
+  - The Sent part of a channel's bar may shrink by a few pixels. The frames let no part shrink, so on a finished campaign the parts and their gaps are wider than the bar and Failed, the last one, was cut off: 1.6 of its 4px showed.
+  - "Started 14:02" carries the date when it is not today: "Started 30 Nov, 14:02". The screen is the campaign's record.
+  - "Digits roll" is a count from the number on screen to the new one, as the audience headline counts up. No digit moves by itself.
+  - "N skipped, haven't opted in" is left out when N is 0, in the dialog and on a channel card.
+  - One state has no frame: the counts could not be read when the dialog opened. It is P6's alert with "We couldn't check the audience." and "Try again", over P1's skeleton rows.
+- **Words for one:** "Send 1 message", "1 of 1 message sent", "1 is being retried automatically."
+- **A tab does not follow an approval made in another tab.** It stays on Messages until it acts, and then the answer moves it to Delivery with the "changed in another tab" notice. Opening the dialog is such an action.
+- **For the tour (item 18).** The seeded "Cart reminder in İstanbul" sends about 780 messages in nine seconds, so "Sending" is short. The run that shows "Finishing up" and a few hundred retries is the one over all 5,000 users: 8,002 messages in about 50 seconds.
+- **How each state was reached,** on a stack with the demo fake. For real: P2, P3, D1 to D6, D7 by stopping the api during a run, and a page load in the middle of a run. By answering the page's `fetch` from the console with the contract's shapes: P1, P4, P5, P6, the counts that could not be read, the three refusals of an approval, and the frames' own numbers for D1 to D7 and D9, fed through a stand-in `EventSource`.
+
 ### 17. Scheduled sending (optional)
 
 **Build.** An optional `send_at` on approval sets the messages' initial `next_attempt_at`. The campaign shows as scheduled until then.
@@ -782,4 +803,8 @@ Sessions add to this list. Item 18 copies it into the README.
 - The mock provider answers a key that comes back with another recipient or text as a repeat. A real one refuses that.
 - An email preview that fails to load. The window then shows the API's error as text, with no way to ask again but a reload.
 - A check of the Messages screen under the system's reduced-motion setting, and in Safari and Firefox. The script's reduced-motion path was driven in Chromium; the styles follow the tokens, which are 0ms there.
+- Tests of the page's components. Vitest holds the pure rules: steps, formats, the paced reveal, the delivery's numbers, the stream that opens again. What a dialog or a screen does with them was driven in a browser. A component test needs jsdom and a test library, two dependencies nobody asked for.
+- A tab that follows an approval made in another tab. It stays on the Messages step until it acts.
+- The campaign page at phone width. The handoff draws 1280 and 768.
+- A check of the approval and the Delivery step under the system's reduced-motion setting, and in Safari and Firefox. The motion was sampled in Chromium; the styles follow the tokens, which are 0ms there.
 - The mock provider's stats are not on the page and its port is not published. They are read with `docker compose exec mockprovider wget -qO- http://localhost:8082/stats`.

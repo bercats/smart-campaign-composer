@@ -271,7 +271,7 @@ After a successful click the dialog closes and the page becomes Delivery.
    - apart from the bar, in a quiet style: "92 skipped, haven't opted in"
 3. **"Couldn't be sent,"** only when something failed. One line per reason and channel, with a count (`delivery.failures`):
    - `rejected`: "the provider rejected the phone number" for SMS, "the provider rejected the email address" for email
-   - `gave_up`: "gave up after five tries"
+   - `gave_up`: "gave up after repeated tries; it may still have arrived" (changed on 2026-12-02: the worker tries eight times since item 11, and a message it gave up on may have reached the person; the frame D5 still carries "gave up after five tries")
    - `too_long`: "too long for this person's name"
 4. **"What was sent."** Collapsed by default. Opens to both previews from the Messages screen, read-only.
 
@@ -408,7 +408,7 @@ It means: send a 30% discount reminder to people in İstanbul who added to cart 
 | Email | 397 | 4 | 401 | 71 |
 | Total | 775 | 6 | 781 | |
 
-"Couldn't be sent": 1 SMS, the provider rejected the phone number. 1 SMS, gave up after five tries. 3 emails, the provider rejected the email address. 1 email, gave up after five tries.
+"Couldn't be sent": 1 SMS, the provider rejected the phone number. 1 SMS, gave up after repeated tries; it may still have arrived. 3 emails, the provider rejected the email address. 1 email, gave up after repeated tries; it may still have arrived.
 
 **Home list** (H1), newest first:
 

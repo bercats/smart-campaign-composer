@@ -46,8 +46,10 @@ type Policy struct {
 	Cap         time.Duration // no wait is longer than this, a Retry-After included
 }
 
-// DefaultPolicy is what the worker runs with.
-var DefaultPolicy = Policy{MaxAttempts: 5, Base: time.Second, Cap: time.Minute}
+// DefaultPolicy is what the worker runs with. Eight attempts wait at most 1, 2, 4, 8, 16, 32
+// and 60 seconds between them: about a minute on average, and two at most, before a message
+// gives up. That is how long a provider can be down without failing the messages in flight.
+var DefaultPolicy = Policy{MaxAttempts: 8, Base: time.Second, Cap: time.Minute}
 
 // Next decides what becomes of a message whose attempt ended as o. attempt is the number of
 // that attempt, counted from 1: the row's attempts after the claim. random returns a number

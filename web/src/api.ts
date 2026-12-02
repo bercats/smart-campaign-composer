@@ -1,4 +1,11 @@
-// Client for the API. The shapes are those of docs/API.md, as far as the backend has them.
+// Client for the API, written from docs/API.md. A shape that changes there changes here.
+//
+// Two fields are in the contract and not in the backend yet: completed_at (item 11) and
+// delivery (item 12), on the campaign, on the list and in the events. Until then they arrive
+// missing, not null, so read them with `?.` and never assume the key is there.
+
+export type Status = 'draft' | 'audience_ready' | 'content_ready' | 'sending' | 'completed' | 'cancelled'
+export type Channel = 'sms' | 'email'
 
 export interface Content {
   sms: string
@@ -7,7 +14,8 @@ export interface Content {
 }
 
 export interface Rule {
-  conditions: { text: string }[] // the page renders only the text
+  // field, op, value and within_days are the stored rule. The UI renders only text.
+  conditions: { field: string; op: string; value: string | string[] | null; within_days: number | null; text: string }[]
   unmapped: string[]
 }
 
@@ -23,30 +31,76 @@ export interface Audience {
   sample: { first_name: string; city: string; sms_consent: boolean; email_consent: boolean }[]
 }
 
+export interface Length {
+  length: number
+  limit: number
+}
+
+export interface ChannelDelivery {
+  pending: number
+  sending: number
+  retry: number
+  sent: number
+  failed: number
+  skipped: number
+  rate_per_second: number
+}
+
+export interface Delivery {
+  total: number
+  sent: number
+  failed: number
+  channels: Record<Channel, ChannelDelivery>
+  failures: { channel: Channel; reason: 'rejected' | 'gave_up' | 'too_long'; count: number }[]
+}
+
 export interface Campaign {
   id: number
   brief: string
-  status: 'draft' | 'audience_ready' | 'content_ready' | 'sending' | 'completed' | 'cancelled'
+  status: Status
+  created_at: string
+  approved_at: string | null
+  completed_at: string | null
+  generating: boolean
   rule: Rule | null
   audience: Audience | null // null when rule is
   content: Content | null
   content_version: number
-  created_at: string
-  approved_at: string | null
+  lengths: { sms: Length; email_subject: Length } | null // null when content is
+  delivery: Delivery | null // null before approval
 }
 
-export type Summary = Pick<Campaign, 'id' | 'brief' | 'status' | 'created_at'>
-
-export interface Snapshot {
-  status: Campaign['status']
-  counts: Record<string, Record<string, number>> // counts[channel][status]
+export interface Summary {
+  id: number
+  brief: string
+  status: Status
+  created_at: string
+  delivery: Pick<Delivery, 'total' | 'sent' | 'failed'> | null
 }
 
 export interface Problem {
-  message: string // the page shows only the message
+  field: 'brief' | 'note' | keyof Content | 'content_version' | null
+  code: string
+  message: string // shown to the marketer as it is
+  limit: number | null
+  actual: number | null
 }
 
-// The five events of the content stream (docs/API.md).
+export interface Health {
+  status: 'ok' | 'unavailable'
+  llm: 'claude' | 'fake'
+  scenarios: { label: string; brief: string }[]
+}
+
+// One delivery event: three fields of the campaign under the same names.
+export interface Snapshot {
+  status: Status
+  completed_at: string | null
+  delivery: Delivery | null
+  counts?: Record<string, Record<string, number>> // the skeleton's shape, counts[channel][status], until item 12
+}
+
+// The five events of the content stream.
 export type ContentEvent =
   | { type: 'attempt'; attempt: number; max_attempts: number }
   | { type: 'delta'; field: keyof Content; text: string }
@@ -54,41 +108,68 @@ export type ContentEvent =
   | { type: 'validated'; campaign: Campaign }
   | { type: 'failed'; code: string; message: string; problems: Problem[]; draft: Content | null; campaign: Campaign | null }
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await fetch('/api' + path, {
+// An answer that is not 2xx, as its error envelope. `campaign` is the current state on a 409.
+export class ApiError extends Error {
+  status: number
+  code: string
+  problems: Problem[]
+  campaign: Campaign | null
+
+  constructor(status: number, code: string, message: string, problems: Problem[], campaign: Campaign | null) {
+    super(message)
+    this.status = status
+    this.code = code
+    this.problems = problems
+    this.campaign = campaign
+  }
+}
+
+async function apiError(res: Response): Promise<ApiError> {
+  // No envelope when the answer is not the api's: nginx answers 502 in HTML while the api is down.
+  const body = await res.json().catch(() => null)
+  const error = body?.error
+  return new ApiError(res.status, error?.code ?? 'internal', error?.message ?? `${res.status} ${res.statusText}`, error?.problems ?? [], body?.campaign ?? null)
+}
+
+function send(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
+  return fetch('/api' + path, {
     method,
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
   })
-  if (!res.ok) throw new Error(await errorMessage(res))
+}
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await send(method, path, body)
+  if (!res.ok) throw await apiError(res)
   return res.json()
 }
 
-async function errorMessage(res: Response): Promise<string> {
-  const error = (await res.json().catch(() => null))?.error
-  if (!error) return `${res.status} ${res.statusText}`
-  // A 422 says why in its problems.
-  return [error.message, ...error.problems.map((p: Problem) => p.message)].join(' ')
-}
-
+export const getHealth = () => call<Health>('GET', '/health')
 export const listCampaigns = () => call<Summary[]>('GET', '/campaigns')
 export const getCampaign = (id: string) => call<Campaign>('GET', `/campaigns/${id}`)
 export const createCampaign = (brief: string) => call<Campaign>('POST', '/campaigns', { brief })
-export const deriveAudience = (id: string | number) => call<Campaign>('POST', `/campaigns/${id}/audience`)
+// With a brief, the brief is replaced first. On any error nothing is saved.
+export const deriveAudience = (id: string, brief?: string) =>
+  call<Campaign>('POST', `/campaigns/${id}/audience`, brief === undefined ? undefined : { brief })
 // content_version is the version the page shows: what is approved is what was previewed.
 export const approve = (id: string, content_version: number) =>
   call<Campaign>('POST', `/campaigns/${id}/approve`, { content_version })
-export const eventsURL = (id: string) => `/api/campaigns/${id}/events`
+export const cancelCampaign = (id: string) => call<Campaign>('POST', `/campaigns/${id}/cancel`)
 
 // Generation is a POST read as a stream, never an EventSource: a reconnect must not start a second generation.
 // content_version is the version the page shows: the server refuses to write over copy it has not shown.
-export async function* generateContent(id: string, content_version: number): AsyncGenerator<ContentEvent> {
-  const res = await fetch(`/api/campaigns/${id}/content`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ content_version }),
-  })
-  if (!res.ok || !res.body) throw new Error(await errorMessage(res))
+// Aborting the signal is the Stop button: the server stops and saves nothing.
+// A stream that ends without a `validated` or a `failed` event means the connection was lost.
+export async function* generateContent(
+  id: string,
+  content_version: number,
+  note?: string,
+  signal?: AbortSignal,
+): AsyncGenerator<ContentEvent> {
+  const res = await send('POST', `/campaigns/${id}/content`, { content_version, note }, signal)
+  if (!res.ok || !res.body) throw await apiError(res)
   yield* ndjson<ContentEvent>(res.body)
 }
 
@@ -105,4 +186,17 @@ export async function* ndjson<T>(body: ReadableStream<Uint8Array>): AsyncGenerat
     buffer = lines.pop()!
     for (const line of lines) if (line) yield JSON.parse(line) as T
   }
+}
+
+// Live delivery snapshots, one at once and then one a second while the campaign is sending.
+// The server ends the stream after a snapshot whose status is not `sending`; closing here too
+// keeps the browser from reconnecting to it. Returns the function that stops following.
+export function followDelivery(id: string, onSnapshot: (snapshot: Snapshot) => void): () => void {
+  const source = new EventSource(`/api/campaigns/${id}/events`)
+  source.onmessage = (e) => {
+    const snapshot: Snapshot = JSON.parse(e.data)
+    onSnapshot(snapshot)
+    if (snapshot.status !== 'sending') source.close()
+  }
+  return () => source.close()
 }

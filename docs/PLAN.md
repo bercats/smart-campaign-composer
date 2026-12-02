@@ -619,7 +619,7 @@ Port notes:
 - **The tab's own generation.** `CampaignPage` holds `writing`, this tab asked for the messages, and `streaming`, its stream is open. The content screen sets `streaming` through `v-model:streaming`. "Edit brief" is disabled on it and on `generating` (cut 7).
 - **`tokens.css` is the handoff's file, byte for byte:** `diff design/tokens.css web/src/tokens.css` prints nothing. The values the frames use without a token are in `base.css`: `--warning-line`, `--danger-line`, `--accent-line`, `--shimmer`, `--radius-item` (6px) and `--radius-bar` (3px, for item 16).
 - **Three things are not the frames'.**
-  - The brief in a list row has a flex basis of 200px, where H1 has 280px. With 280 the row is 46px wider than Home's own column, so the frame itself wraps the age and the arrow under the status label at 1280. With 200 the row is one line at 1280.
+  - The brief in a list row has a flex basis of 200px, where H1 has 280px. With 280 the row is 46px wider than Home's own column, so the frame itself wraps the age and the arrow under the status label at 1280. With 200 the row is one line at 1280. Kept: you confirmed it on 2 Dec.
   - Hover styles, which the handoff does not draw. A secondary button, a chip and a menu item take `--bg`, the primary button `--ink-2`, a quiet one `--accent-tint`, the danger button a darker red. A press moves a button down 1px.
   - A rule with no conditions shows A4's headline, then "No one fits "…"." and the hint line of A6.
 - **Wording added for one person and for several parts:** "1 person matches", "1 person matches, but has not opted in to SMS or email.", and "These parts of your brief couldn't be turned into a rule, so the audience is wider than they describe."

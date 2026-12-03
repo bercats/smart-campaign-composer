@@ -608,6 +608,12 @@ Port notes:
 - Four motions are specified in `design/README.md` and not prototyped: the count-up, the paced reveal, the retry and the digit roll. The reveal holds back a half-arrived `{{first_name}}`, drops its buffer on `invalid` and flushes on `validated`.
 - States with no frame, built from existing parts: Claude declining at the audience step (A6's card with the API's `message`), a failed re-derive over an existing audience (A9 with A6's or A7's alert), a cancelled draft (the strip and the banner), and Stop during a first generation (back to A2).
 
+Changed after testing (Thu 3 Dec), from the human's findings on the running app. Where a frame, a cut or a port note above disagrees with these, these win. The evidence is in `DECISIONS.md` entry 21, "After testing".
+
+1. **The reveal keeps its pace after `validated`.** The port note above flushed it there. Claude writes faster than 40 characters a second, so the stream ended while the SMS and the subject were out and the email body was not, and the body appeared at once. Now the page takes the campaign of the `validated` event at once, so the status reads "Awaiting approval", and stays in the writing state until all that arrived is on screen. In that time the status line's button reads "Show all" in place of "Stop": the messages are saved, so there is nothing to stop, and the button ends the reveal. A tab in the background does not wait.
+2. **No "Phone | Desktop" switch** (M4, M16, and the 320 to 600 motion in `design/README.md`). The email window is at desktop width only. The layout itself is still fluid to 320.
+3. **On Messages the stepper's Audience and Messages steps are buttons.** `design/README.md` calls the stepper "a list, not navigation". Audience shows the audience step over the campaign as it is, with "Back to messages" where "Write the messages" stands; the stepper keeps saying Messages, and the step on screen is underlined. The messages stay mounted behind it, so an open editor keeps its unsaved text. Not while this tab writes, and not from Delivery, where "What was sent" already shows the messages.
+
 ### 14. Frontend: foundation, brief, audience
 
 **Build.**
@@ -807,4 +813,8 @@ Sessions add to this list. Item 18 copies it into the README.
 - A tab that follows an approval made in another tab. It stays on the Messages step until it acts.
 - The campaign page at phone width. The handoff draws 1280 and 768.
 - A check of the approval and the Delivery step under the system's reduced-motion setting, and in Safari and Firefox. The motion was sampled in Chromium; the styles follow the tokens, which are 0ms there.
-- The mock provider's stats are not on the page and its port is not published. They are read with `docker compose exec mockprovider wget -qO- http://localhost:8082/stats`.
+- The mock provider's stats are not on the page and its port is not published. They are read with `docker compose exec mockprovider wget -qO- http://localhost:8082/stats`, and `docker compose logs mockprovider` has the same counters, a line every two seconds while requests arrive. It logs no line per request.
+- A second variable, `{{city}}`. Asked for after testing and deferred by the human (3 Dec). It is a TDD item of its own: the locked content spec lists `{{city}}` as unknown and fixes `Render(text, firstName)`, the limits would count the longest city too, and the worker, the preview, the editor and Claude's prompt all change, so the eval runs again. In Turkish a suffix on the variable is right for one city and wrong for the next (`{{city}}'da` fits İstanbul, İzmir takes `'de`), and nothing can check that in copy edited by hand.
+- Letting a lone brace through. Every brace outside a variable is still refused, `Fiyat { 100 TL` included: it is almost always a variable that went wrong, and it would be sent as written. Since 3 Dec the message is worded for that case too.
+- The email at phone width on the Messages step. The switch was removed on 3 Dec; the layout was checked at 320 wide in items 13 and 15.
+- Going back to an earlier step from Delivery. The stepper is navigation on Messages only.

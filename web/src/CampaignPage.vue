@@ -37,6 +37,19 @@ const open = computed(() => status.value === 'draft' || status.value === 'audien
 const step = computed(() => (campaign.value ? stepOf(campaign.value, writing.value) : 0))
 const stateOf = (n: number) => stepState(n, step.value, status.value)
 
+// From Messages the marketer can look at the audience again. The campaign stays where it is:
+// the stepper still says Messages, and its two steps are the way there and back.
+const back = ref(false)
+const page = computed(() => (back.value ? 1 : step.value)) // the step on screen
+const visits = computed(() => step.value === 2 && !streaming.value) // leaving would end a generation
+watch(step, () => (back.value = false))
+
+async function toMessages() {
+  back.value = false
+  await nextTick()
+  document.getElementById('step-2')?.focus() // the button that was pressed is gone with the audience
+}
+
 const reach = computed(() => {
   const a = campaign.value?.audience
   return a && `${people(a.matched)} · SMS ${num(a.sms.reachable)} · Email ${num(a.email.reachable)}`
@@ -156,15 +169,23 @@ onBeforeUnmount(() => {
           <template v-for="(name, i) in ['Audience', 'Messages', 'Delivery']" :key="name">
             <li v-if="i" class="line" :class="stateOf(i)" aria-hidden="true"></li>
             <li class="step" :class="stateOf(i + 1)" :aria-current="stateOf(i + 1) === 'current' ? 'step' : undefined">
-              <span class="dot">
-                <AppIcon v-if="stateOf(i + 1) === 'done'" name="check" :size="14" :weight="2.5" />
-                <AppIcon v-else-if="stateOf(i + 1) === 'stopped'" name="minus" :size="14" :weight="2.5" />
-                <template v-else>{{ i + 1 }}</template>
-              </span>
-              <span>
-                <span class="sr">{{ stepWords[stateOf(i + 1)] }}:</span>
-                {{ name }}
-              </span>
+              <component
+                :is="visits && i < 2 ? 'button' : 'span'"
+                :id="`step-${i + 1}`"
+                class="visit"
+                :class="{ looking: back && !i }"
+                v-bind="visits && i < 2 ? { type: 'button', 'aria-pressed': page === i + 1, onClick: () => (back = !i) } : {}"
+              >
+                <span class="dot">
+                  <AppIcon v-if="stateOf(i + 1) === 'done'" name="check" :size="14" :weight="2.5" />
+                  <AppIcon v-else-if="stateOf(i + 1) === 'stopped'" name="minus" :size="14" :weight="2.5" />
+                  <template v-else>{{ i + 1 }}</template>
+                </span>
+                <span>
+                  <span class="sr">{{ stepWords[stateOf(i + 1)] }}:</span>
+                  {{ name }}
+                </span>
+              </component>
             </li>
           </template>
         </ol>
@@ -235,7 +256,7 @@ onBeforeUnmount(() => {
     </div>
   </section>
 
-  <main class="column" :class="{ close: step > 1 }" :aria-busy="!campaign && !fault">
+  <main class="column" :class="{ close: page > 1 }" :aria-busy="!campaign && !fault">
     <div v-if="changed" class="changed rise" role="status">
       <AppIcon name="info" :size="18" />
       <span>This campaign changed in another tab. Showing the latest.</span>
@@ -281,26 +302,29 @@ onBeforeUnmount(() => {
       </div>
 
       <AudienceStep
-        v-if="step === 1"
+        v-if="page === 1"
         :campaign="campaign"
         :deriving="deriving"
         :error="deriveError"
         :editing="editing"
-        @write="writing = true"
+        :back="back"
+        @write="back ? toMessages() : (writing = true)"
         @edit="edit"
         @retry="derive(editing ? draft : undefined)"
       />
-      <ContentStep
-        v-else-if="step === 2"
-        v-model="campaign"
-        v-model:streaming="streaming"
-        :start="writing"
-        @adopt="adopt"
-        @stop="writing = false"
-        @edit-brief="edit"
-        @review="asking = 'approve'"
-      />
-      <DeliveryStep v-else v-model="campaign" />
+      <!-- Hidden, not removed, while the audience is looked at: an open editor holds unsaved text. -->
+      <div v-if="step === 2" v-show="!back" class="kept">
+        <ContentStep
+          v-model="campaign"
+          v-model:streaming="streaming"
+          :start="writing"
+          @adopt="adopt"
+          @stop="writing = false"
+          @edit-brief="edit"
+          @review="asking = 'approve'"
+        />
+      </div>
+      <DeliveryStep v-if="step === 3" v-model="campaign" />
     </template>
   </main>
 
@@ -361,7 +385,8 @@ header .column {
   text-decoration: none;
 }
 
-/* The stepper shows progress. It is a list, not navigation, and takes no focus. */
+/* The stepper shows progress. On Messages its first two steps are also buttons: the way to
+   look at the audience again, and back. */
 .steps {
   display: flex;
   align-items: center;
@@ -369,11 +394,36 @@ header .column {
 }
 
 .step {
+  color: var(--ink-3);
+  font: 500 14px/20px var(--font-sans);
+}
+
+.visit {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  color: var(--ink-3);
-  font: 500 14px/20px var(--font-sans);
+}
+
+button.visit {
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-item);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* The step on screen, when it is not the one the campaign is on. */
+button.visit:hover,
+.visit.looking {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* The messages take no room while the audience is looked at, and all of the column's otherwise. */
+.kept {
+  display: contents;
 }
 
 .dot {

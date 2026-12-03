@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { advance, empty, pieces, settled } from './reveal'
+import { advance, behind, empty, pieces, settled } from './reveal'
 
 test('a preview shows the sample name where the variable stands, and the variable when there is no name', () => {
   expect(pieces('Merhaba {{first_name}}, {{first_name}}!', 'Ayşe')).toEqual([
@@ -38,4 +38,13 @@ test('the reveal spends its characters on the fields in order and never cuts a v
   shown = advance(shown, arrived, 100)
   expect(shown).toEqual({ sms: arrived.sms, email_subject: arrived.email_subject, email_body: 'Merhaba ' })
   expect(advance(shown, arrived, 100)).toEqual(shown)
+})
+
+test('the reveal is behind until all that arrived is on screen, and half a variable is not waited for', () => {
+  const arrived = { sms: 'Selam {{first_name}}!', email_subject: 'İndirim', email_body: 'Merhaba {{fi' }
+  expect(behind(empty(), arrived)).toBe(true)
+  // The SMS and the subject are out and the body is not: the case that used to end the reveal.
+  expect(behind(advance(empty(), arrived, 28), arrived)).toBe(true)
+  expect(behind(advance(empty(), arrived, Infinity), arrived)).toBe(false)
+  expect(behind(empty(), empty())).toBe(false)
 })

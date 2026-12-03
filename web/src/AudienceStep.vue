@@ -11,6 +11,7 @@ const props = defineProps<{
   deriving: boolean // the brief is being read
   error?: ApiError // why the last reading failed
   editing: boolean // the brief is open in the context strip
+  back?: boolean // looked at again from the Messages step, which is still there behind it
 }>()
 defineEmits<{ write: []; edit: []; retry: [] }>()
 
@@ -187,7 +188,10 @@ watch(
         </div>
         <div v-else class="actions">
           <!-- Disabled while the brief is being edited: it would write for the old brief. -->
-          <button v-if="reachable" type="button" class="btn primary" :disabled="editing" @click="$emit('write')">Write the messages</button>
+          <!-- Going back writes nothing, so the open brief does not stand in its way. -->
+          <button v-if="reachable" type="button" class="btn primary" :disabled="editing && !back" @click="$emit('write')">
+            {{ back ? 'Back to messages' : 'Write the messages' }}
+          </button>
           <button v-else type="button" class="btn primary" :disabled="editing" @click="$emit('edit')"><AppIcon name="pencil" /> Edit brief</button>
         </div>
       </template>

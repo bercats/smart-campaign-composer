@@ -5,7 +5,7 @@ import CharCounter from './CharCounter.vue'
 import { ApiError, type Campaign, type Content, type ContentEvent, type Problem, checkContent, emailPreviewURL, generateContent, saveContent } from './api'
 import SampleText from './SampleText.vue'
 import { duration, num } from './format'
-import { advance, empty, fields, variable } from './reveal'
+import { advance, behind, empty, fields, variable } from './reveal'
 
 // The Messages step: Claude writes an SMS and an email onto the screen, and the marketer
 // edits them or asks for changes. What is saved is the server's: its numbers in the counters,
@@ -45,6 +45,7 @@ const rejected = ref(false) // the refused text is fading out
 const edge = ref(false) // the bubble's edge says "refused" for a moment
 const failure = ref<Failure>()
 const fresh = ref(false) // the text on screen was just written, and the layout takes over from it
+const landing = ref(false) // the messages are saved and still coming onto the screen
 let abort: AbortController | undefined
 let timers: ReturnType<typeof setTimeout>[] = []
 let frame = 0
@@ -64,7 +65,6 @@ let asked = 0 // the newest count; an older answer is dropped
 const asking = ref(false) // the note field is open
 const note = ref('')
 
-const phone = ref(false) // the email window's width
 const preview = ref<HTMLIFrameElement>()
 const loaded = ref<number>() // the version whose layout has arrived
 const inWindow = computed(() => view.value === 'ready' && loaded.value === campaign.value.content_version)
@@ -162,6 +162,10 @@ async function generate(instruction?: string) {
         final = fresh.value = true
         note.value = ''
         campaign.value = event.campaign
+        // Claude writes faster than the reveal's pace, so the messages are saved while most of
+        // the email is still to come out. It comes out at that pace, unless "Show all" ends it.
+        landing.value = true
+        while (!still && !document.hidden && !abort.signal.aborted && behind(shown.value, arrived)) await new Promise(requestAnimationFrame)
       } else {
         final = true
         // The campaign was approved or cancelled meanwhile.
@@ -183,7 +187,7 @@ async function generate(instruction?: string) {
   cancelAnimationFrame(frame)
   timers.forEach(clearTimeout)
   timers = []
-  rejected.value = edge.value = false
+  rejected.value = edge.value = landing.value = false
   streaming.value = false
 }
 
@@ -352,7 +356,12 @@ onBeforeUnmount(() => {
           <span>{{ reason ? `${reason} Claude is rewriting it.` : 'Claude is writing…' }}</span>
           <span v-if="attempt.n > 1" class="pill tabular">Attempt {{ attempt.n }} of {{ attempt.of }}</span>
         </div>
-        <button type="button" class="btn small" @click="abort?.abort()"><AppIcon name="stop" /> Stop</button>
+        <!-- Once the messages are saved there is nothing to stop: the button ends the reveal.
+             One button with two labels, so the focus stays on it when the label changes. -->
+        <button type="button" class="btn small" @click="abort?.abort()">
+          <template v-if="landing">Show all</template>
+          <template v-else><AppIcon name="stop" /> Stop</template>
+        </button>
       </div>
     </Transition>
 
@@ -433,15 +442,7 @@ onBeforeUnmount(() => {
       </section>
 
       <section class="email" :aria-label="view === 'editing' ? 'Email' : 'Email preview'">
-        <div class="top">
-          <h2><AppIcon name="email" :size="18" /> Email</h2>
-          <div v-if="view !== 'editing' && !sent" class="switch" role="group" aria-label="Preview width">
-            <button v-for="narrow in [true, false]" :key="String(narrow)" type="button" :aria-pressed="phone === narrow" @click="phone = narrow">
-              <AppIcon v-if="phone === narrow" name="check" :size="14" :weight="2.5" />
-              {{ narrow ? 'Phone' : 'Desktop' }}
-            </button>
-          </div>
-        </div>
+        <h2><AppIcon name="email" :size="18" /> Email</h2>
 
         <div class="card window">
           <dl>
@@ -490,7 +491,7 @@ onBeforeUnmount(() => {
             </p>
           </div>
 
-          <div v-else class="stage" :class="{ narrow: phone }">
+          <div v-else class="stage">
             <div ref="body" class="sheet">
               <!-- The saved email is the server's HTML, the bytes the worker sends, in a sandbox. -->
               <iframe
@@ -871,48 +872,6 @@ textarea.bubble {
   min-width: 0;
 }
 
-.top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  min-height: 40px;
-  margin: calc(-1 * var(--space-2)) 0;
-}
-
-.switch {
-  flex: none;
-  display: inline-flex;
-  gap: 2px;
-  padding: 3px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-}
-
-.switch button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 var(--space-3);
-  border: 0;
-  border-radius: var(--radius-item);
-  background: transparent;
-  color: var(--ink);
-  font: 600 13px/18px var(--font-sans);
-  cursor: pointer;
-}
-
-.switch button:hover {
-  background: var(--bg);
-}
-
-.switch button[aria-pressed='true'] {
-  background: var(--ink);
-  color: var(--surface);
-}
-
 .window {
   overflow: hidden;
 }
@@ -954,24 +913,18 @@ dd {
 }
 
 .stage {
-  --width: 600px;
   display: flex;
   justify-content: center;
   padding: var(--space-5);
   background: var(--sunken);
 }
 
-.stage.narrow {
-  --width: 320px;
-}
-
 .sheet {
   width: 100%;
-  max-width: var(--width);
+  max-width: 600px;
   overflow: hidden;
   border-radius: var(--radius-md);
   background: var(--surface);
-  transition: max-width var(--dur-slow) var(--ease-in-out);
 }
 
 .plain {

@@ -26,6 +26,10 @@ export function settled(text: string): string {
   return text.endsWith('{') ? text.slice(0, -1) : text
 }
 
+// Whether text that arrived is still to come onto the screen. A stream ends before its reveal
+// does, and the page waits for this to turn false. Half a variable never comes, so it does not count.
+export const behind = (shown: Content, arrived: Content) => fields.some((field) => shown[field] !== settled(arrived[field]))
+
 // One step of the paced reveal: `budget` more characters of what has arrived, spent on the
 // fields in the order Claude writes them, so a field starts when the one before it is all on
 // screen. A variable comes out whole, and so does a letter that is two UTF-16 units.

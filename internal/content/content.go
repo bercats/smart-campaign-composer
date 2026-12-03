@@ -149,7 +149,8 @@ func Validate(c Content, longestFirstName string) []Problem {
 		// Without its variables, the text holds only the braces that belong to none.
 		if strings.ContainsAny(variable.ReplaceAllString(f.text, ""), "{}") {
 			add(Problem{Code: MalformedVariable,
-				Message: f.name + " has a brace that is not part of " + known + ". Write the variable exactly like that, and use no other brace."})
+				// Worded for a brace typed by itself too, not only for a variable that went wrong.
+				Message: f.name + " has a { or } outside a variable. Braces are only for " + known + ": remove the brace, or write the variable in full."})
 		}
 	}
 	return problems

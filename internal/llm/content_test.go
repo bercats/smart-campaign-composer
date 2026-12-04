@@ -123,6 +123,21 @@ func TestContentRetriesWithTheValidatorsMessage(t *testing.T) {
 
 // After three refused replies the failure lists each attempt's reasons. The page hears of the
 // first two rejections only: no attempt follows the third.
+// As for the rule: copy that holds \u0000 passes content.Validate and cannot be saved.
+func TestContentAsksAgainForAReplyThatCannotBeStored(t *testing.T) {
+	c := &llm.Scripted{Replies: []llm.Reply{
+		{Text: `{"sms":"Selam\u0000 {{first_name}}!","email_subject":"Konu","email_body":"Merhaba"}`},
+		{Text: copyValid},
+	}}
+	got, events, err := trace(t, c)
+	if err != nil || got.SMS != "Selam {{first_name}}!" {
+		t.Fatalf("want the second reply's copy, got %+v, %v", got, err)
+	}
+	if !slices.Contains(events, "rejected 1 undecodable") || len(c.ContentRequests) != 2 || len(c.ContentRequests[1].Feedback) != 1 {
+		t.Fatalf("want a second call that carries one reason, got events %q and %d calls", events, len(c.ContentRequests))
+	}
+}
+
 func TestContentFailsAfterThreeRefusedReplies(t *testing.T) {
 	c := &llm.Scripted{Replies: []llm.Reply{{Text: copyTooLong}, {Text: "not JSON"}, {Text: copyUnknown}}}
 	got, events, err := trace(t, c)

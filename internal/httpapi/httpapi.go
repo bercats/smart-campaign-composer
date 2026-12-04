@@ -47,7 +47,15 @@ func New(db *pgxpool.Pool, client llm.Client) http.Handler {
 	mux.HandleFunc("POST /campaigns/{id}/approve", s.approve)
 	mux.HandleFunc("POST /campaigns/{id}/cancel", s.cancel)
 	mux.HandleFunc("GET /campaigns/{id}/events", s.events)
-	return mux
+
+	// The app has no login, so where a request comes from is the only thing to go by. A page of
+	// another site can POST here without the browser asking first, and this refuses it: by
+	// Sec-Fetch-Site, or by Origin against Host in a browser that sends no such header.
+	sameSite := http.NewCrossOriginProtection()
+	sameSite.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeError(w, http.StatusForbidden, "forbidden", "This request came from another site.", nil, nil)
+	}))
+	return sameSite.Handler(mux)
 }
 
 func (s *server) create(w http.ResponseWriter, r *http.Request) {

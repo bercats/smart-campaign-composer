@@ -15,6 +15,7 @@ The shapes on which the frontend and the backend meet. A change to a request, re
 - **Ids.** Integers.
 - **Lengths.** Unicode code points, everywhere.
 - **Every action answers with the campaign.** A successful action returns the whole campaign as it is afterwards, so the page never has to guess the next state.
+- **This site only.** The app has no login. A `POST` or `PUT` that a browser marks as coming from another site is answered 403: by `Sec-Fetch-Site`, or by `Origin` against `Host` in a browser that sends no such header. A `GET` is not checked, and neither is a client that is no browser and sends neither header.
 
 ### Status codes
 
@@ -23,6 +24,7 @@ The shapes on which the frontend and the backend meet. A change to a request, re
 | 200 | Done. | The campaign, or the shape the endpoint documents. |
 | 201 | Created. | The campaign. |
 | 400 | The request could not be read: malformed JSON, body too large. | `error` |
+| 403 | The request came from another site. | `error` |
 | 404 | No such campaign. | `error` |
 | 409 | The campaign's state does not allow this. | `error` and `campaign`, the current state |
 | 422 | The request was read and its data breaks a rule. | `error` with `problems` |
@@ -49,6 +51,7 @@ The shapes on which the frontend and the backend meet. A change to a request, re
 | `code` | Status | When |
 |---|---|---|
 | `bad_request` | 400 | Malformed JSON, body too large, or a brief or a saved text that holds a NUL character. |
+| `forbidden` | 403 | A `POST` or `PUT` from another site. See "This site only" above. |
 | `not_found` | 404 | No such campaign, or no content to preview. |
 | `wrong_status` | 409 | The action is not allowed in the campaign's status. See the [state table](#state-table). |
 | `stale_version` | 409 | `content_version` is not the current one. |
@@ -85,7 +88,7 @@ One broken rule. Every problem is reported together, never only the first.
 | `unknown_variable` | content fields | A `{{variable}}` that is not on the whitelist. The whitelist is `{{first_name}}`, written exactly like that; a new variable is a change to this contract. A variable is two opening braces, text without a brace, and two closing braces, so `{{last_name}}`, `{{ first_name }}` and `{{.Foo}}` are unknown variables. One problem for each different one in a field. |
 | `malformed_variable` | content fields | A brace that is part of no variable: `{first_name}`, `{{first_name}`, a lone `{`. One problem per field. |
 | `truncated` | `null` | Claude's reply was cut off before it was complete. |
-| `invalid_reply` | `null` | Claude's reply was not the JSON that was asked for. Structured outputs rule this out for a complete reply, so it is a safeguard. |
+| `invalid_reply` | `null` | Claude's reply was not the JSON that was asked for, or it holds a NUL character, which cannot be stored. Structured outputs rule the first out for a complete reply, so it is a safeguard. |
 | `unknown_field`, `operator_not_allowed`, `wrong_value_type`, `value_not_allowed`, `days_out_of_range`, `no_conditions`, `too_many_conditions` | `null` | The rule Claude produced was rejected. Item 5 owns these codes. The UI shows only `message`. |
 
 ## The campaign

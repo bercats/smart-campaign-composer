@@ -28,6 +28,23 @@ func TestRuleDoesNotAskAgainWhenNothingApplies(t *testing.T) {
 	}
 }
 
+// Postgres cannot store the character \u0000, and JSON can write it. A reply that holds one is
+// asked for again, like any other the database could not take: stored as it is, it would be a
+// 500 for the marketer. The reply here has no condition, the shape that ends the loop first.
+func TestRuleAsksAgainForAReplyThatCannotBeStored(t *testing.T) {
+	model := &llm.Scripted{Replies: []llm.Reply{
+		{Text: `{"conditions":[],"unmapped":["premium\u0000 members"]}`},
+		{Text: `{"conditions":[{"field":"city","op":"eq","value":"Ankara"}],"unmapped":[]}`},
+	}}
+	rule, err := llm.Rule(context.Background(), model, "a brief", segment.Values{"city": {"Ankara"}})
+	if err != nil || len(rule.Conditions) != 1 {
+		t.Fatalf("want the second reply's rule, got %+v, %v", rule, err)
+	}
+	if len(model.RuleRequests) != 2 || len(model.RuleRequests[1].Feedback) != 1 {
+		t.Fatalf("want a second call that carries one reason, got %+v", model.RuleRequests)
+	}
+}
+
 // Told that its rule selects nobody, the model quotes something to get past: "all our users",
 // or the whole brief. That is not the answer above, so it stays an invalid attempt.
 func TestRuleTakesNothingAppliesOnlyFromAReplyNobodyPushed(t *testing.T) {

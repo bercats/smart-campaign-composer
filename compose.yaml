@@ -53,6 +53,9 @@ services:
   worker:
     <<: *go
     command: ["worker"]
+    # Nothing else sends, takes back a dead worker's claims or completes a campaign. A worker
+    # that crashed starts again; one that was stopped, which exits 0, stays stopped.
+    restart: on-failure
     environment:
       DATABASE_URL: *database-url
       PROVIDER_URL: http://mockprovider:8082

@@ -1,5 +1,6 @@
 -- +goose Up
--- The whole data model. Until submission this file is edited in place and the database recreated with `make reset`.
+-- The whole data model. It was edited in place until submission. A change after that is a new file:
+-- goose does not run this one again on a database that has it.
 -- Constraints carry every invariant the database can express, so no code path can forget one.
 
 CREATE TABLE users (

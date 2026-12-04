@@ -91,6 +91,52 @@ func TestErrorsUseTheEnvelope(t *testing.T) {
 	}
 }
 
+// The app has no login, and a page of another site can send a POST the browser asks no
+// permission for: text/plain, which the api reads as JSON all the same. So the api goes by
+// what the browser says about where a request comes from. The page's own requests get
+// through, and so does a client that is no browser and says nothing.
+func TestARequestFromAnotherSiteIsRefused(t *testing.T) {
+	api := httptest.NewServer(httpapi.New(db.Open(t), demo))
+	defer api.Close()
+	host := strings.TrimPrefix(api.URL, "http://")
+
+	for name, tc := range map[string]struct {
+		method, header, value string
+		status                int
+	}{
+		"another site":                   {"POST", "Sec-Fetch-Site", "cross-site", http.StatusForbidden},
+		"the page itself":                {"POST", "Sec-Fetch-Site", "same-origin", http.StatusCreated},
+		"no browser":                     {"POST", "", "", http.StatusCreated},
+		"an older browser, another site": {"POST", "Origin", "https://evil.example", http.StatusForbidden},
+		"an older browser, the page":     {"POST", "Origin", "http://" + host, http.StatusCreated},
+		// A read changes nothing, and the browser keeps its answer from the other site.
+		"another site, reading": {"GET", "Sec-Fetch-Site", "cross-site", http.StatusOK},
+	} {
+		t.Run(name, func(t *testing.T) {
+			req, _ := http.NewRequest(tc.method, api.URL+"/campaigns", strings.NewReader(`{"brief": "a brief"}`))
+			req.Header.Set("Content-Type", "text/plain")
+			if tc.header != "" {
+				req.Header.Set(tc.header, tc.value)
+			}
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer resp.Body.Close()
+			if resp.StatusCode != tc.status {
+				t.Fatalf("want %d, got %d", tc.status, resp.StatusCode)
+			}
+			if tc.status != http.StatusForbidden {
+				return
+			}
+			var env envelope
+			if err := json.NewDecoder(resp.Body).Decode(&env); err != nil || env.Error.Code != "forbidden" || env.Error.Message == "" {
+				t.Fatalf("want the envelope with the code forbidden, got %+v, %v", env, err)
+			}
+		})
+	}
+}
+
 // request sends one call and decodes the answer into out, when out is not nil.
 func request(t *testing.T, method, url, body string, wantStatus int, out any) {
 	t.Helper()

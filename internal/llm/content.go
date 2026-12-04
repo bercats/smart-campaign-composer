@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/bercats/smart-campaign-composer/internal/content"
 )
@@ -30,7 +31,8 @@ type Event struct {
 // feedback, and the same answer to a reply that was cut off, to a refusal, to any other error
 // and to a ctx that is done. Every call is c.StreamContent with the brief and with note, the
 // marketer's wish for this version, which may be empty. A reply is accepted when its text
-// decodes with encoding/json into a content.Content and content.Validate reports no problem.
+// decodes with encoding/json into a content.Content, content.Validate reports no problem and
+// no text holds the character U+0000, which the database cannot store.
 //
 // current is the copy as it is saved, or nil when there is none. A note is about that copy,
 // so with a note every call carries current too, and "Shorter" means shorter than it is.
@@ -54,6 +56,9 @@ func Content(ctx context.Context, c Client, brief, note string, current *content
 			if json.Unmarshal([]byte(text), &accepted) != nil {
 				// A sentence, like a Problem's Message: it is sent back to the model as it is.
 				return []error{errors.New("The reply is not the JSON of the three texts.")}, nil
+			}
+			if strings.ContainsRune(accepted.SMS+accepted.EmailSubject+accepted.EmailBody, 0) {
+				return []error{errNUL}, nil
 			}
 			var reasons []error
 			for _, p := range content.Validate(accepted, longestFirstName) {

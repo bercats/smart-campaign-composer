@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/bercats/smart-campaign-composer/internal/segment"
@@ -25,8 +26,8 @@ type Failed struct {
 	//
 	//   - A reply that the validator refused: the problems, in Validate's order. Each is a
 	//     segment.Problem from Rule and a content.Problem from Content, which errors.As finds.
-	//   - A reply that did not decode into a segment.Rule, or into a content.Content: one
-	//     error that is neither such a Problem nor ErrTruncated.
+	//   - A reply that did not decode into a segment.Rule, or into a content.Content, or that
+	//     cannot be stored (see Rule): one error that is neither such a Problem nor ErrTruncated.
 	//   - A reply that was cut off: one error for which errors.Is(err, ErrTruncated) holds.
 	//
 	// No entry is empty.
@@ -63,10 +64,12 @@ func (n *NothingApplies) Error() string {
 // A reply that is not accepted is one attempt, and so is a reply that was cut off. Rule makes
 // at most MaxAttempts attempts.
 //
-//   - Invalid: the reply did not decode, or segment.Validate reported problems. When an
-//     attempt is left, the next call carries the reply's text in Rejected, and in Feedback the
-//     Message of every problem in Validate's order, or one sentence when the reply did not
-//     decode. Feedback holds the reasons of the latest invalid reply only.
+//   - Invalid: the reply did not decode, or segment.Validate reported problems, or a text of
+//     its Unmapped holds the character U+0000, which JSON can write and the database cannot
+//     store. When an attempt is left, the next call carries the reply's text in Rejected, and
+//     in Feedback the Message of every problem in Validate's order, or one sentence when the
+//     reply did not decode or cannot be stored. Feedback holds the reasons of the latest
+//     invalid reply only.
 //   - Cut off: c returned ErrTruncated. The first time, when an attempt is left, the next call
 //     has MaxTokens set to twice the constant MaxTokens, with Rejected and Feedback as they
 //     were in the call that was cut off. MaxTokens stays doubled in every later call. A second
@@ -104,6 +107,11 @@ func Rule(ctx context.Context, c Client, brief string, allowed segment.Values) (
 				// A sentence, like a Problem's Message: it is sent back to the model as it is.
 				return []error{errors.New("The reply is not the JSON of a rule.")}, nil
 			}
+			// Before the answer below, which ends the loop. A value of a condition needs no such
+			// check: Validate takes only the allowed values.
+			if strings.ContainsRune(strings.Join(rule.Unmapped, ""), 0) {
+				return []error{errNUL}, nil
+			}
 			if len(rule.Conditions) == 0 && len(rule.Unmapped) > 0 && len(a.feedback) == 0 {
 				return nil, &NothingApplies{Unmapped: rule.Unmapped}
 			}
@@ -118,6 +126,10 @@ func Rule(ctx context.Context, c Client, brief string, allowed segment.Values) (
 	}
 	return rule, nil
 }
+
+// errNUL is why a reply that holds the character U+0000 is not accepted: saving it would fail.
+// A sentence, like a Problem's Message: it is sent back to the model as it is.
+var errNUL = errors.New(`The reply holds the character \u0000, which cannot be stored. Write it without.`)
 
 // attempt is what one call of the loop carries from the calls before it.
 type attempt struct {

@@ -40,9 +40,9 @@ var (
 )
 
 // Open returns a pool on TEST_DATABASE_URL (a database whose name ends in "test") with empty tables and the fixture loaded.
-// The first call in a test binary drops the schema and migrates from scratch, because migrations
-// are edited in place until submission. Every caller shares one database: tests must not use
-// t.Parallel, and `make test` runs packages one at a time (-p 1).
+// The first call in a test binary drops the schema and migrates from scratch, so the tests run
+// on the schema of this checkout, whatever an earlier run left. Every caller shares one
+// database: tests must not use t.Parallel, and `make test` runs packages one at a time (-p 1).
 func Open(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	url := os.Getenv("TEST_DATABASE_URL")

@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/bercats/smart-campaign-composer/internal/content"
@@ -332,14 +331,9 @@ func Complete(ctx context.Context, db *pgxpool.Pool) error {
 	return err
 }
 
-// execer is what a pool and a transaction share.
-type execer interface {
-	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
-}
-
 // transition runs one conditional UPDATE (WHERE status = expected), so the database decides a race.
 // It returns ErrConflict when no row matched: the campaign is missing or in another status.
-func transition(ctx context.Context, db execer, sql string, args ...any) error {
+func transition(ctx context.Context, db *pgxpool.Pool, sql string, args ...any) error {
 	tag, err := db.Exec(ctx, sql, args...)
 	if err == nil && tag.RowsAffected() == 0 {
 		err = ErrConflict

@@ -36,8 +36,8 @@ Due on the night of Fri 4 Dec 2026 (case shared 27 Nov, 7 days). That is the off
 | 15 | Frontend: content screen and email layout | no | L | done |
 | 16 | Frontend: approval, dashboard, states | no | M | done |
 | | **Cut line: core complete** | | | |
-| 17 | Scheduled sending (optional) | no | S | todo |
-| 18 | Submission (mandatory) | no | M | todo |
+| 17 | Scheduled sending (optional) | no | S | skipped |
+| 18 | Submission (mandatory) | no | M | done |
 
 ## Tracks and gates
 
@@ -729,6 +729,8 @@ Changed after testing (Thu 3 Dec), from the human's findings on the running app.
 
 ### 17. Scheduled sending (optional)
 
+**Skipped.** The item was optional and was not built. The README and `DECISIONS.md` row 23 say so.
+
 **Build.** An optional `send_at` on approval sets the messages' initial `next_attempt_at`. The campaign shows as scheduled until then.
 
 **Test.** Nothing is claimed before the time.
@@ -751,6 +753,16 @@ Starts no later than the last morning, whatever state item 17 is in.
 
 **From item 12.** The tour should show the metrics and the health checks, which the case lists: the three `docker compose exec … wget` lines of `docs/API.md`, "Health and metrics for an operator", and `curl -i localhost:8080/api/health` before and after `docker compose stop db`. The diagrams need nothing from item 12.
 
+**Outcome (Fri 4 Dec).** The human decided six things at the start, and where they differ from the list above, they win.
+
+- **README:** rewritten from scratch, with no five-minute tour. It has the one command, what the system does, the architecture with the diagrams, tests and evals, the LLM modes and the demo scenarios, a "Health and metrics" section with the lines item 12 asked for, and the main limitations with a link to the list below. It says that item 17 was skipped, and it names the four `shortcut:` comments.
+- **`DECISIONS.md`:** shortened from about 22,000 words to about 5,200. Each decision keeps its choice, its reason, what was rejected and one line of evidence. The long version is the file at commit `ab82057` (`git show ab82057:DECISIONS.md`). Where an item above points to evidence in `DECISIONS.md` that is no longer there, it is in that version. A script checked every test name, path, commit hash and anchor the short version cites against the repository.
+- **"Where the human changed the agent's call"** is a new section of `DECISIONS.md`: thirteen moments, each with its session.
+- **`ai-sessions/README.md`** is the index, with the Claude Design share link and the tools.
+- **Diagrams:** `docs/architecture.drawio` has the four changes. Five labels that had also gone stale were corrected with them: three attempts in the two validation loops, eight attempts in the note on retries, "cancel" for "reject", and the demo fake in place of `LLM_PROVIDER=mock`. draw.io is not installed on the agent's machine, so the three PNGs are exported by the human.
+- **`design/handoff-README.html` and the handoff zip** were untracked files in the main checkout. Both are copies: the HTML is `design/README.html` byte for byte, and the zip's 73 files are the tree under `design/` (`diff -r` reports nothing). They are not added.
+- **Clean-clone check.** A fresh clone of the branch with this item's documents, no `.env` and no key, with one difference from a reviewer's: an override that publishes the page on 8018, because 8080 belongs to the main checkout. `docker compose up --build` came up and `/api/health` said `fake` with the four scenarios. The example brief went through the API and again through the page: 472 people, 781 messages, "Completed · 771 of 781 messages sent" with 10 rejected, and the provider's `max_per_recipient` 1 on both channels with 22 duplicates suppressed. The README's lines answered as it says: the four `docker compose exec … wget` lines, and `/api/health` 200, then 503 with the database stopped, then 200 again. `make test` passed in the clone: 11 Go packages, 22 Vitest tests, the 9 locked spec files unchanged.
+
 ## Suggested pace
 
 A suggestion, not a commitment. Adjust it as the days go.
@@ -769,7 +781,7 @@ A suggestion, not a commitment. Adjust it as the days go.
 
 ## Deferred and out of scope
 
-Sessions add to this list. Item 18 copies it into the README.
+Sessions add to this list. The README carries the main ones and links here.
 
 - Authentication and more than one marketer.
 - A/B variants.

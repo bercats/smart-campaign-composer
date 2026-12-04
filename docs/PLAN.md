@@ -747,6 +747,8 @@ Starts no later than the last morning, whatever state item 17 is in.
 - **Diagrams:** updated for four changes. There is no `approved` state. Content generation is a POST, not a GET. A rule that matches nobody keeps the campaign editable and does not cancel it. Editing the brief leads from `content_ready` back to `audience_ready`.
 - **Clean-clone check** with no `.env`: `docker compose up`, the whole flow, `make test`.
 
+**From the audit before this item.** `/ponytail-audit` ran on the whole repo. It found no bug in sending, consent or the rule, and six other things. The first is this item's README, which still describes the walking skeleton. The other five were fixed before this item started: the api refuses a request from another site, a reply with a NUL character is asked for again, a crashed worker starts again (decisions 40 to 42), an interface with one user is gone from `internal/campaign`, and three comments no longer speak of a time before submission. The tour can show the first: `curl -i -X POST -H 'Sec-Fetch-Site: cross-site' -d '{"brief":"x"}' localhost:8080/api/campaigns` answers 403. The fixes are commit `605a8a5`; `/ponytail-review` ran on them and named three sentences of evidence that said more than was measured, which were corrected before the commit.
+
 **From item 12.** The tour should show the metrics and the health checks, which the case lists: the three `docker compose exec … wget` lines of `docs/API.md`, "Health and metrics for an operator", and `curl -i localhost:8080/api/health` before and after `docker compose stop db`. The diagrams need nothing from item 12.
 
 ## Suggested pace
@@ -796,7 +798,9 @@ Sessions add to this list. Item 18 copies it into the README.
 - A throughput chart on the dashboard.
 - A hint on the dashboard when the worker is not running.
 - Something that scrapes the metrics. `/metrics` is served by the api and the worker, and Compose has no Prometheus or Grafana. A counter's series appears with its first event.
-- Compose healthchecks for the api and the worker. Their `/health` answers 503 without the database, and nothing restarts them on it.
+- Compose healthchecks for the api and the worker. Their `/health` answers 503 without the database, and nothing restarts them on it. A worker that crashes is started again (`restart: on-failure`, decision 42); the api is not.
+- DNS rebinding. The api refuses a `POST` or `PUT` from another site (decision 40), but not one from a site whose name was made to point at this machine: the browser calls that same-origin. A list of allowed `Host` names would stop it.
+- Four small things the audit before item 18 named and left. The database ping behind `/health` is written twice, in the api and in the worker. `SHOW_COUNT_AT` is repeated in two components. The worker's HTTP client keeps two idle connections to the provider, Go's default, and opens new ones beyond that. CI runs twice for a push to a branch with an open pull request.
 - Time to the first token of the copy as a metric. The LLM latency is the whole call.
 - Stored totals for the campaign list. It counts the messages of the newest 50 campaigns on every load: 3.7 ms for one campaign of 10,000 rows.
 - Testing the email layout in real mail clients. The provider is a mock, and the layout was checked in a browser at 320 and 600 wide.

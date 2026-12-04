@@ -11,7 +11,7 @@ How this file was made: the app's session export is a raw transcript, and [rende
 - Long tool results and long edits are cut, and each cut is marked. The full changes are in the commits.
 - Home directory paths, the local user name, email addresses, keys and a few private words are replaced.
 
-The export was made before the commit of this page, the merge to main, the push and the closing message, so they are not in it.
+The export was made before the commit of this page, the merge to main, the push and the closing message, so they are not in it. One raw NUL byte from a test's output is shown as \x00: the first copy of this page held the byte itself, and a later commit replaced it.
 
 ---
 
@@ -1782,7 +1782,7 @@ gofmt -l internal/ ; gofmt -w internal/httpapi/httpapi_test.go && echo "--- llm 
 internal/httpapi/httpapi_test.go
 --- llm (red expected)
 --- FAIL: TestContentAsksAgainForAReplyThatCannotBeStored (0.00s)
-    content_test.go:134: want the second reply's copy, got {SMS:Selam  {{first_name}}! EmailSubject:Konu EmailBody:Merhaba}, <nil>
+    content_test.go:134: want the second reply's copy, got {SMS:Selam\x00 {{first_name}}! EmailSubject:Konu EmailBody:Merhaba}, <nil>
 --- FAIL: TestRuleAsksAgainForAReplyThatCannotBeStored (0.00s)
     rule_test.go:41: want the second reply's rule, got {Conditions:[] Unmapped:[]}, llm: no condition can express ["premium\x00 members"]
 FAIL

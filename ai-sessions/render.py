@@ -56,6 +56,8 @@ def scrub(text, home=None):
     counts["emails"] = sum(1 for m in EMAIL.findall(text) if m not in KEEP_EMAILS)
     text = EMAIL.sub(lambda m: m.group() if m.group() in KEEP_EMAILS else "[email removed]", text)
     text, counts["keys"] = KEY.subn("[key removed]", text)
+    # A NUL byte from a tool result makes the page a binary file to grep: show it as text.
+    text = text.replace("\x00", "\\x00")
     return text, counts
 
 
@@ -294,6 +296,7 @@ def selftest():
     assert counts == {"home paths": 1, "user name": 1, "emails": 1, "keys": 1}, counts
     docker = "WORKDIR /home/node/app\nRUN node build.js"  # someone else's home path is not ours to rewrite
     assert scrub(docker, home)[0] == docker
+    assert scrub("a\x00b", home)[0] == "a\\x00b"
     assert "secret" not in render_tool("mcp__mail__search", {"q": "x"}, ("secret", False))
     assert "hello" in render_tool("Bash", {"command": "echo hello"}, ("hello", False))
     assert clean("<system-reminder>\nsecret\n</system-reminder>\nhello") == "hello"
